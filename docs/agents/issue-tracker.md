@@ -13,6 +13,43 @@ Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all op
 
 Infer the repo from `git remote -v` — `gh` does this automatically when run inside a clone.
 
+## Project board
+
+Open issues live on the GitHub project **findfootballgamesProject** (owner `wvanlief`, project number `1`). The board holds real issues only: never add draft cards.
+
+### Fields
+
+Every open issue on the board has these four fields set:
+
+| Field | Values | Meaning |
+|---|---|---|
+| **Theme** | Delivery & tests · Security & privacy · Database & migrations · Ingestion & providers · Season data ops · Competition logic · Ranking & watchability · Frontend & UX · Product & features | The area the work belongs to. |
+| **Phase** | 0 Stop the bleeding · 1 Safety net · 2 Ingestion core · 3 Read paths & ranking · 4 Competition logic · 5 Frontend & UX · 6 Features · 7 Parked | The order to work in, not a date. Inside a phase, native blocked-by links decide what goes first. |
+| **Readiness** | 💡 Idea · 📐 Shaped · 🔧 Impl-Ready | Same scale as `docs/project_triage_matrix.md`. Idea: concept only, needs design. Shaped: problem and direction clear, needs a spec. Impl-Ready: spec exists or the fix is obvious. |
+| **Size** | XS · S · M · L · XL | Effort. The Size field is the only home for it: there are no `size:*` labels. |
+
+Who does Impl-Ready work is still a label: `ready-for-agent` or `ready-for-human` (see `triage-labels.md`). The Iteration field and `iteration:*` labels were retired; Priority exists but is not used.
+
+### Status rule
+
+- **Ready**: Readiness is Impl-Ready **and** the issue has no open blocker. This is the "startable now" column.
+- **Backlog**: everything else. When an issue's last blocker closes, move it from Backlog to Ready.
+- In progress, In review and Done work as usual. Closing an issue moves it to Done; archive Done items so the board shows open work only.
+
+### Filing and merging
+
+- One issue per cluster of related findings. Before filing, search open issues for the same file or behaviour and add a checklist line to the existing issue instead of opening a second one.
+- New issues are added to the board automatically. Then set Theme, Phase, Readiness and Size, and add blocked-by links (see **Blocking** under Wayfinding operations below).
+- To merge a duplicate, copy its text into the surviving issue, then `gh issue close <n> --duplicate-of <keep> --comment "Merged into #<keep>: ..."`.
+
+### Commands
+
+- **Field and option ids**: `gh project field-list 1 --owner wvanlief --format json`
+- **Item id of an issue**: `gh project item-list 1 --owner wvanlief --format json --limit 500 --jq '.items[] | select(.content.number==<n>) | .id'`
+- **Add an issue by hand** (if the automation missed it): `gh project item-add 1 --owner wvanlief --url <issue-url>`
+- **Set a field**: `gh project item-edit --project-id <project-id> --id <item-id> --field-id <field-id> --single-select-option-id <option-id>`
+- **Startable now**: `gh project item-list 1 --owner wvanlief --format json --limit 500 --jq '.items[] | select(.status=="Ready") | "\(.content.number) \(.phase) \(.content.title)"'`
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_
