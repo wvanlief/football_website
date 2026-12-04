@@ -139,17 +139,20 @@ def fuzzy_match_team(team_name: str, clubelo_names: list[str]) -> tuple[str, flo
             
     return best_name or "", best_score
 
-def review_elo_matches(db: Session, output_path: str = "backend/data/elo_name_review.json"):
-    """Generates an ELO match review file comparing DB club teams with ClubElo database."""
+def review_elo_matches(db: Session, output_path: str = "backend/data/elo_name_review.json") -> bool:
+    """Generates an ELO match review file comparing DB club teams with ClubElo database.
+
+    Returns False when no review file could be written.
+    """
     teams = db.query(Team).filter(Team.team_type == "Club", Team.elo_source == "clubelo").all()
     if not teams:
         print("No club teams found in DB. Did you fetch teams first?")
-        return
-        
+        return False
+
     clubelo_ratings = fetch_clubelo_ratings()
     if not clubelo_ratings:
         print("Failed to fetch ClubElo ratings.")
-        return
+        return False
 
     existing_map = {}
     if os.path.exists(output_path):
@@ -197,6 +200,7 @@ def review_elo_matches(db: Session, output_path: str = "backend/data/elo_name_re
         json.dump(review_list, f, indent=2, ensure_ascii=False)
         
     print(f"Generated ELO review file: {output_path}")
+    return True
 
 def record_elo_history(db: Session, team_id: int, elo_rating: int, recorded_at: datetime | None = None) -> EloHistory:
     """
@@ -228,11 +232,14 @@ def record_elo_history(db: Session, team_id: int, elo_rating: int, recorded_at: 
         db.add(history)
         return history
 
-def apply_elo_matches(db: Session, file_path: str):
-    """Applies verified ELO mappings from elo_name_review.json to DB."""
+def apply_elo_matches(db: Session, file_path: str) -> bool:
+    """Applies verified ELO mappings from elo_name_review.json to DB.
+
+    Returns False when the review file is missing.
+    """
     if not os.path.exists(file_path):
         print(f"ELO review file {file_path} not found.")
-        return
+        return False
         
     with open(file_path, "r", encoding="utf-8") as f:
         review_list = json.load(f)
@@ -297,6 +304,7 @@ def apply_elo_matches(db: Session, file_path: str):
             
     db.commit()
     print("Successfully updated default odds and watchability scores across all fixtures.")
+    return True
 
 
 def sync_ratings_for_competition(db: Session, competition: Competition, now_time: datetime | None = None) -> int:
