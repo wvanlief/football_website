@@ -17,10 +17,13 @@ class UpsertResult:
         odds_added: int = 0,
         status: str = "success",
         message: str = "",
+        unsettled: Optional[List[int]] = None,
     ):
         self.created = created
         self.updated = updated
         self.odds_added = odds_added
+        # Ids of fixtures reported Finished without both scores; left unsettled.
+        self.unsettled = unsettled or []
         self.status = status
         self.message = message
 
@@ -42,10 +45,13 @@ class FixtureUpserter:
       group row never takes a knockout rematch), then ±12 hours.
     - Registers TournamentTeam associations when home/away teams are resolved.
     - Adds default FixtureOdds with date deduplication (no duplicate odds entries for the same date).
-    - Settles finished fixtures using settle_result().
+    - Settles finished fixtures through finish_fixture(). Settling is idempotent,
+      so a Finished payload is settled on every upsert. A Finished payload
+      without both scores is not settled; its fixture id is reported.
     """
     def __init__(self, team_resolver: Optional[TeamResolver] = None):
         self.team_resolver = team_resolver or TeamResolver()
+        self.unsettled: List[int] = []
 
     def upsert_fixture(
         self,
@@ -121,7 +127,8 @@ class FixtureUpserter:
                 date_utc=date_utc,
                 stage=stage,
                 matchday_number=matchday,
-                status=status,
+                # Only settlement marks a fixture Finished (see step 3).
+                status="Scheduled" if status == "Finished" else status,
                 home_score=feed_home_score,
                 away_score=feed_away_score,
                 leg_number=fixture_payload.get("leg_number", 1)
@@ -147,8 +154,11 @@ class FixtureUpserter:
             stamp_fixture(fixture, api_id)
 
         # 3. Handle score settling or status updates
-        if status == "Finished" or (feed_home_score is not None and feed_away_score is not None and status == "Finished"):
-            finish_fixture(fixture, int(feed_home_score), int(feed_away_score), db, update_standings=False)
+        if status == "Finished":
+            final_home = int(feed_home_score) if feed_home_score is not None else None
+            final_away = int(feed_away_score) if feed_away_score is not None else None
+            if not finish_fixture(fixture, final_home, final_away, db, update_standings=False):
+                self.unsettled.append(fixture.id)
         elif status == "Live":
             fixture.status = "Live"
             if feed_home_score is not None:
@@ -230,6 +240,7 @@ class FixtureUpserter:
         """
         created_count = 0
         updated_count = 0
+        self.unsettled = []
 
         for payload in fixture_payloads:
             _, is_created = self.upsert_fixture(db, tournament, payload, competition=competition)
@@ -239,4 +250,8 @@ class FixtureUpserter:
                 updated_count += 1
 
         db.flush()
-        return UpsertResult(created=created_count, updated=updated_count)
+        return UpsertResult(
+            created=created_count,
+            updated=updated_count,
+            unsettled=list(self.unsettled),
+        )

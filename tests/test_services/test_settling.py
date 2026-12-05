@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from backend.database import Team, Fixture, Competition, Tournament
-from backend.services.settling import settle_result, update_team_streaks
+from backend.services.settling import settle_result
 
 def _setup_tournament(db_session):
     comp = Competition(name="Test Competition", type="International")
