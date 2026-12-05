@@ -1,7 +1,7 @@
 import os
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
-from backend.database import FixtureOdds
+from backend.database import FixtureOdds, ODDS_SOURCE_BOOKMAKER
 from backend.utils import fetch_json_with_retry
 from backend.services.ingestion.normalizer import NameNormalizer
 
@@ -92,7 +92,8 @@ def update_odds_from_api(fixtures: list, db: Session, sport_key: str = "soccer_f
                     recorded_at=now_time,
                     odds_home=odds_found[0],
                     odds_draw=odds_found[1],
-                    odds_away=odds_found[2]
+                    odds_away=odds_found[2],
+                    source=ODDS_SOURCE_BOOKMAKER,
                 )
                 db.add(db_odds)
                 count += 1

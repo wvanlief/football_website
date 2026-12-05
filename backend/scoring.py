@@ -86,6 +86,10 @@ WEIGHT_PRESETS = {
     }
 }
 
+# Odds component for a fixture with no odds rows: the neutral 0-100 midpoint
+# rather than a score computed from placeholder prices.
+NEUTRAL_ODDS_SCORE = 50.0
+
 CONMEBOL_COUNTRIES = {"Argentina", "Brazil", "Uruguay", "Colombia", "Chile", "Paraguay", "Ecuador", "Peru", "Bolivia", "Venezuela", "ARG", "BRA", "URU", "COL", "CHI", "PAR", "ECU", "PER", "BOL", "VEN"}
 CONCACAF_COUNTRIES = {"USA", "Canada", "Mexico", "Costa Rica", "Jamaica", "Panama", "USA", "CAN", "MEX", "CRC", "JAM", "PAN"}
 
@@ -265,22 +269,27 @@ def _compute_watchability(
         reasons.append(f"Elite tier clash: Average ELO of both teams is exceptionally high ({int(elo_avg)}).")
 
     # 2. Betting Odds Competitiveness
-    # Smaller diff in odds means a highly unpredictable, tight game
-    latest_odds = fixture.latest_odds
-    odds_diff = abs(latest_odds.odds_home - latest_odds.odds_away)
-    # Proximity: 100 when odds are equal, drops as gap increases
-    odds_proximity = max(0.0, 100.0 - (odds_diff * 25.0))
+    # No odds rows means no odds signal. DEFAULT_ODDS' even prices would read
+    # as a near-maximum tight game, so score the component at the midpoint.
+    if not fixture.odds_history:
+        odds_score = NEUTRAL_ODDS_SCORE
+    else:
+        # Smaller diff in odds means a highly unpredictable, tight game
+        latest_odds = fixture.latest_odds
+        odds_diff = abs(latest_odds.odds_home - latest_odds.odds_away)
+        # Proximity: 100 when odds are equal, drops as gap increases
+        odds_proximity = max(0.0, 100.0 - (odds_diff * 25.0))
 
-    # Draw index: Lower draw odds indicate bookies expect a very tight, hard-to-break game
-    draw_index = max(0.0, 100.0 - ((latest_odds.odds_draw - 2.5) * 40.0))
+        # Draw index: Lower draw odds indicate bookies expect a very tight, hard-to-break game
+        draw_index = max(0.0, 100.0 - ((latest_odds.odds_draw - 2.5) * 40.0))
 
-    odds_score = (odds_proximity * 0.8) + (draw_index * 0.2)
-    odds_score = min(100.0, max(0.0, odds_score))
+        odds_score = (odds_proximity * 0.8) + (draw_index * 0.2)
+        odds_score = min(100.0, max(0.0, odds_score))
 
-    if odds_diff < 0.4:
-        reasons.append("Bookmakers predict an extremely tight game with almost even odds.")
-    elif odds_diff > 2.5:
-        reasons.append("High odds disparity: Expect a lot of goals or a dominant display.")
+        if odds_diff < 0.4:
+            reasons.append("Bookmakers predict an extremely tight game with almost even odds.")
+        elif odds_diff > 2.5:
+            reasons.append("High odds disparity: Expect a lot of goals or a dominant display.")
 
     # 3. Form Score (Team & Player Form)
     team_form = (home_team.form_score + away_team.form_score) / 2.0

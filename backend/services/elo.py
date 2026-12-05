@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from backend.database import Team, Fixture, FixtureOdds, EloHistory, Competition
+from backend.database import ODDS_SOURCE_BOOKMAKER, ODDS_SOURCE_MODEL
 from backend.scoring import score
 from backend.utils import fetch_url_with_retry
 from backend.services.ingestion.normalizer import NameNormalizer
@@ -271,20 +272,27 @@ def apply_elo_matches(db: Session, file_path: str):
                 home_advantage=home_adv
             )
             
-            if f.latest_odds:
-                f.latest_odds.odds_home = h_odds
-                f.latest_odds.odds_draw = d_odds
-                f.latest_odds.odds_away = a_odds
-            else:
-                new_odds = FixtureOdds(
-                    fixture_id=f.id,
-                    recorded_at=f.date_utc,
+            # Odds history is append-only: add a model row when the computed
+            # prices change, and never edit a row (bookmaker rows above all).
+            latest_model = max(
+                (o for o in f.odds_history if o.source != ODDS_SOURCE_BOOKMAKER),
+                key=lambda o: o.id,
+                default=None,
+            )
+            latest_prices = (
+                (latest_model.odds_home, latest_model.odds_draw, latest_model.odds_away)
+                if latest_model else None
+            )
+            if latest_prices != (h_odds, d_odds, a_odds):
+                f.odds_history.append(FixtureOdds(
+                    recorded_at=now_time,
                     odds_home=h_odds,
                     odds_draw=d_odds,
-                    odds_away=a_odds
-                )
-                db.add(new_odds)
-                
+                    odds_away=a_odds,
+                    source=ODDS_SOURCE_MODEL,
+                ))
+                db.flush()
+
             score(f, db)
             
     db.commit()
