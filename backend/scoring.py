@@ -94,9 +94,14 @@ CONMEBOL_COUNTRIES = {"Argentina", "Brazil", "Uruguay", "Colombia", "Chile", "Pa
 CONCACAF_COUNTRIES = {"USA", "Canada", "Mexico", "Costa Rica", "Jamaica", "Panama", "USA", "CAN", "MEX", "CRC", "JAM", "PAN"}
 
 
+def _has_rating(team: Team) -> bool:
+    """A missing ELO or the 1500 default means the team has no real rating."""
+    return bool(team and team.elo and team.elo != 1500)
+
+
 def get_regional_baseline_elo(team: Team, comp_name: str = "") -> float:
     """Returns baseline ELO for unranked clubs based on region/country."""
-    if team and team.elo and team.elo != 1500:
+    if _has_rating(team):
         return float(team.elo)
 
     c_code = team.country_code if (team and team.country_code) else ""
@@ -253,11 +258,15 @@ def _compute_watchability(
     # ELO combined score: 70% proximity (similar strength), 30% elite clash quality
     elo_score = (elo_proximity * 0.7) + (elo_quality * 0.3)
 
-    if elo_diff <= 80:
+    # ELO comparisons need a real rating on both sides. A 1500 default or a
+    # regional baseline says nothing about how close two teams are.
+    both_rated = _has_rating(home_team) and _has_rating(away_team)
+
+    if both_rated and elo_diff <= 80:
         reasons.append(f"Highly competitive matchup: ELO ratings are extremely close (diff: {elo_diff}).")
-    elif elo_diff <= 180:
+    elif both_rated and elo_diff <= 180:
         reasons.append(f"Well-matched clash: ELO difference is only {elo_diff} points.")
-    elif elo_diff > 350:
+    elif both_rated and elo_diff > 350:
         if home_team.elo < away_team.elo and home_team.form_score > 75:
             reasons.append(f"David vs. Goliath: Underdog {home_team.name} in great form challenging {away_team.name}!")
         elif away_team.elo < home_team.elo and away_team.form_score > 75:
@@ -393,15 +402,16 @@ def _compute_watchability(
             "Final": 100.0
         }
         stage_score = stage_scores.get(fixture.stage, 60.0)
+        comp_prefix = f"{comp_name} " if comp_name else ""
 
         if fixture.stage != "Group Stage":
             narrative_score = stage_score
-            reasons.append(f"High stakes: World Cup {fixture.stage} knockout match (winner takes all).")
+            reasons.append(f"High stakes: {comp_prefix}{fixture.stage} knockout match (winner takes all).")
         else:
             # Dynamic stakes calculation for Group Stage based on qualification probabilities
             probs = get_simulation_probabilities(fixture.tournament_id)
             group_letter = _group_letter(db, fixture.tournament_id, home_team.id)
-            reasons.append(f"Crucial World Cup Group {group_letter} clash.")
+            reasons.append(f"Crucial {comp_prefix}Group {group_letter} clash.")
 
             if home_team.name in probs and away_team.name in probs:
                 p_home = probs[home_team.name]
