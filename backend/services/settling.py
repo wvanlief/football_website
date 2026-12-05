@@ -1,39 +1,83 @@
-from typing import Optional
+from typing import Iterable, Optional
+
+from sqlalchemy import or_
+from sqlalchemy.orm import Query, Session, object_session
+
 from backend.database import Fixture, Team
 
-def update_team_streaks(home_team: Team, away_team: Team, outcome: float):
+
+def results_query(db: Session) -> Query:
+    """Finished fixtures that carry a result: both teams and both scores are known.
+
+    A Finished row without a score has no result, so streaks leave it out.
     """
-    Updates win, draw, and loss streak counters for both home and away teams.
-    outcome: 1.0 for home win, 0.0 for away win, 0.5 for draw.
+    return db.query(Fixture).filter(
+        Fixture.status == "Finished",
+        Fixture.home_score.isnot(None),
+        Fixture.away_score.isnot(None),
+        Fixture.home_team_id.isnot(None),
+        Fixture.away_team_id.isnot(None),
+    )
+
+
+def newest_first(query: Query) -> Query:
+    return query.order_by(Fixture.date_utc.desc(), Fixture.id.desc())
+
+
+def _outcome_for(fixture: Fixture, team_id: int) -> str:
+    if fixture.home_team_id == team_id:
+        goals_for, goals_against = fixture.home_score, fixture.away_score
+    else:
+        goals_for, goals_against = fixture.away_score, fixture.home_score
+    if goals_for > goals_against:
+        return "W"
+    if goals_for < goals_against:
+        return "L"
+    return "D"
+
+
+def streaks_from_results(team_id: int, results_newest_first: Iterable[Fixture]) -> tuple[int, int, int]:
+    """Return (win_streak, draw_streak, loss_streak) from a team's results, newest first.
+
+    The streak is the length of the team's latest run of one outcome, so only
+    one of the three values is non-zero.
     """
-    if outcome == 1.0:  # Home Win
-        home_team.win_streak += 1
-        home_team.draw_streak = 0
-        home_team.loss_streak = 0
-        
-        away_team.loss_streak += 1
-        away_team.win_streak = 0
-        away_team.draw_streak = 0
-    elif outcome == 0.0:  # Away Win
-        away_team.win_streak += 1
-        away_team.draw_streak = 0
-        away_team.loss_streak = 0
-        
-        home_team.loss_streak += 1
-        home_team.win_streak = 0
-        home_team.draw_streak = 0
-    else:  # Draw
-        home_team.draw_streak += 1
-        home_team.win_streak = 0
-        home_team.loss_streak = 0
-        
-        away_team.draw_streak += 1
-        away_team.win_streak = 0
-        away_team.loss_streak = 0
+    run_outcome = None
+    length = 0
+    for fixture in results_newest_first:
+        outcome = _outcome_for(fixture, team_id)
+        if run_outcome is None:
+            run_outcome = outcome
+        elif outcome != run_outcome:
+            break
+        length += 1
+    return (
+        length if run_outcome == "W" else 0,
+        length if run_outcome == "D" else 0,
+        length if run_outcome == "L" else 0,
+    )
+
+
+def refresh_team_streaks(db: Session, teams: Iterable[Team]) -> None:
+    """Derive each team's streaks from its stored results.
+
+    Settling or re-ingesting the same result gives the same streaks, so
+    settlement needs no record of whether a fixture was already settled.
+    """
+    db.flush()
+    for team in teams:
+        results = newest_first(results_query(db).filter(
+            or_(Fixture.home_team_id == team.id, Fixture.away_team_id == team.id)
+        ))
+        team.win_streak, team.draw_streak, team.loss_streak = streaks_from_results(team.id, results)
+
 
 def settle_result(fixture: Fixture, home_score: Optional[int], away_score: Optional[int]) -> None:
     """
     Settles a completed fixture by updating scores, status, winner, placeholders, and team streaks.
+
+    Streaks are derived from stored results, so settling a fixture again is safe.
+    The fixture must belong to a session.
     """
     fixture.status = "Finished"
     fixture.home_score = home_score
@@ -50,18 +94,18 @@ def settle_result(fixture: Fixture, home_score: Optional[int], away_score: Optio
 
         if home_score is not None and away_score is not None:
             if home_score > away_score:
-                outcome = 1.0
                 fixture.winner_id = home_team.id
             elif home_score < away_score:
-                outcome = 0.0
                 fixture.winner_id = away_team.id
             else:
-                outcome = 0.5
                 fixture.winner_id = None
-
-            update_team_streaks(home_team, away_team, outcome)
         else:
             fixture.winner_id = None
+
+        session = object_session(fixture)
+        if session is None:
+            raise ValueError("settle_result needs a fixture that belongs to a session")
+        refresh_team_streaks(session, (home_team, away_team))
     else:
         if home_score is not None and away_score is not None:
             if home_score > away_score:

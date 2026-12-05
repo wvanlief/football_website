@@ -737,13 +737,11 @@ document.addEventListener('DOMContentLoaded', () => {
         cornerTh.style.backdropFilter = 'blur(12px)';
         cornerTh.style.borderBottom = '1px solid rgba(255, 255, 255, 0.1)';
         cornerTh.style.borderRight = '1px solid rgba(255, 255, 255, 0.1)';
-        cornerTh.style.padding = '0.4rem 0.5rem';
         cornerTh.innerHTML = `<span style="font-size: 0.65rem; color: var(--text-secondary); text-transform: uppercase;">vs</span>`;
         headerTr.appendChild(cornerTh);
 
         teams.forEach(team => {
             const th = document.createElement('th');
-            th.style.padding = '0.4rem 0.5rem';
             th.style.borderBottom = '1px solid rgba(255, 255, 255, 0.1)';
             th.style.fontWeight = '600';
             th.style.minWidth = '32px';
@@ -772,7 +770,6 @@ document.addEventListener('DOMContentLoaded', () => {
             rowHeader.style.background = 'var(--bg-glass-card, rgba(30, 41, 59, 0.8))';
             rowHeader.style.backdropFilter = 'blur(12px)';
             rowHeader.style.borderRight = '1px solid rgba(255, 255, 255, 0.1)';
-            rowHeader.style.padding = '0.4rem 0.5rem';
             rowHeader.style.textAlign = 'center';
             rowHeader.title = homeTeam;
             rowHeader.innerHTML = `
@@ -784,7 +781,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
             teams.forEach((awayTeam) => {
                 const td = document.createElement('td');
-                td.style.padding = '0.4rem 0.5rem';
                 td.style.position = 'relative';
                 
                 if (homeTeam === awayTeam) {

@@ -464,14 +464,12 @@ def apply_matches_to_existing_fixtures(
                 date_changed = True
 
         if new_status == "Finished":
-            if (
-                fixture.status != "Finished"
-                or fixture.home_score != home_goals
-                or fixture.away_score != away_goals
-            ):
-                final_home = home_goals if home_goals is not None else fixture.home_score
-                final_away = away_goals if away_goals is not None else fixture.away_score
-                finish_fixture(fixture, final_home, final_away, db, update_standings=False)
+            # Settle even when status and score already match: the live poll
+            # writes Finished and the score without settling. Settling is
+            # idempotent, so a row that was settled before is unchanged.
+            final_home = home_goals if home_goals is not None else fixture.home_score
+            final_away = away_goals if away_goals is not None else fixture.away_score
+            if finish_fixture(fixture, final_home, final_away, db, update_standings=False):
                 finished += 1
             continue
 

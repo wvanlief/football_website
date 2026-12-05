@@ -24,6 +24,54 @@ NEXT_ROUND_LOOKUP = {
 }
 
 
+def _shootout_winner(fixture: Fixture) -> int | None:
+    """Winner of the penalty shootout recorded on ``fixture``, or None without one."""
+    home_pens, away_pens = fixture.home_penalty_score, fixture.away_penalty_score
+    if home_pens is None or away_pens is None or home_pens == away_pens:
+        return None
+    return fixture.home_team_id if home_pens > away_pens else fixture.away_team_id
+
+
+def _single_match_winner(fixture: Fixture) -> int | None:
+    """Winner of a one-match tie from its score, then its shootout."""
+    if fixture.home_score is None or fixture.away_score is None:
+        return None
+    if fixture.home_score != fixture.away_score:
+        return fixture.home_team_id if fixture.home_score > fixture.away_score else fixture.away_team_id
+    return _shootout_winner(fixture)
+
+
+def _two_legged_tie_winner(db: Session, leg2: Fixture) -> int | None:
+    """Winner of a two-legged tie on aggregate, then the shootout after leg 2.
+
+    Away goals do not count. Returns None while leg 1 is missing, a leg has no
+    score, or the aggregate is level with no shootout recorded on leg 2.
+    """
+    # Find the corresponding leg 1 fixture in either team orientation.
+    leg1 = db.query(Fixture).filter(
+        Fixture.tournament_id == leg2.tournament_id,
+        Fixture.stage == leg2.stage,
+        Fixture.leg_number == 1,
+        ((Fixture.home_team_id == leg2.away_team_id) & (Fixture.away_team_id == leg2.home_team_id)) |
+        ((Fixture.home_team_id == leg2.home_team_id) & (Fixture.away_team_id == leg2.away_team_id))
+    ).first()
+    if leg1 is None:
+        return None
+    legs = (leg1, leg2)
+    if any(leg.home_score is None or leg.away_score is None for leg in legs):
+        return None
+
+    aggregate = {leg2.home_team_id: 0, leg2.away_team_id: 0}
+    for leg in legs:
+        aggregate[leg.home_team_id] += leg.home_score
+        aggregate[leg.away_team_id] += leg.away_score
+    home_total = aggregate[leg2.home_team_id]
+    away_total = aggregate[leg2.away_team_id]
+    if home_total != away_total:
+        return leg2.home_team_id if home_total > away_total else leg2.away_team_id
+    return _shootout_winner(leg2)
+
+
 def propagate_knockout_fixtures(db: Session):
     """
     Scans finished knockout fixtures in the database and propagates winners/losers
@@ -59,44 +107,12 @@ def propagate_knockout_fixtures(db: Session):
                 if leg2:
                     continue
 
-            winner_id = f.winner_id
-            if not winner_id:
-                if f.leg_number == 2:
-                    # Find the corresponding leg 1 fixture in either team orientation.
-                    leg1 = db.query(Fixture).filter(
-                        Fixture.tournament_id == f.tournament_id,
-                        Fixture.stage == f.stage,
-                        Fixture.leg_number == 1,
-                        ((Fixture.home_team_id == f.away_team_id) & (Fixture.away_team_id == f.home_team_id)) |
-                        ((Fixture.home_team_id == f.home_team_id) & (Fixture.away_team_id == f.away_team_id))
-                    ).first()
-                    if leg1 and leg1.home_score is not None and leg1.away_score is not None and f.home_score is not None and f.away_score is not None:
-                        aggregate_scores = {
-                            f.home_team_id: 0,
-                            f.away_team_id: 0,
-                        }
-                        for leg in (leg1, f):
-                            aggregate_scores[leg.home_team_id] += leg.home_score
-                            aggregate_scores[leg.away_team_id] += leg.away_score
-                        agg_home = aggregate_scores[f.home_team_id]
-                        agg_away = aggregate_scores[f.away_team_id]
-                        if agg_home > agg_away:
-                            winner_id = f.home_team_id
-                        elif agg_home < agg_away:
-                            winner_id = f.away_team_id
-                        else:
-                            if f.home_penalty_score is not None and f.away_penalty_score is not None:
-                                winner_id = f.home_team_id if f.home_penalty_score > f.away_penalty_score else f.away_team_id
-                else:
-                    # Single-leg tie winner determination
-                    if f.home_score is not None and f.away_score is not None:
-                        if f.home_score > f.away_score:
-                            winner_id = f.home_team_id
-                        elif f.home_score < f.away_score:
-                            winner_id = f.away_team_id
-                        else:
-                            if f.home_penalty_score is not None and f.away_penalty_score is not None:
-                                winner_id = f.home_team_id if f.home_penalty_score > f.away_penalty_score else f.away_team_id
+            if f.leg_number == 2:
+                # winner_id on leg 2 is that match's winner (settle_result), not
+                # the tie's, so the tie is always decided from both legs.
+                winner_id = _two_legged_tie_winner(db, f)
+            else:
+                winner_id = f.winner_id or _single_match_winner(f)
 
             if not winner_id:
                 continue

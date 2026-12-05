@@ -3,7 +3,7 @@
  * 
  * Provides centralized implementations for:
  * - COUNTRY_FLAGS & getFlagUrl (handles national flags + club crest fallbacks)
- * - resolveTimezone (sessionStorage-cached geo-IP sniffer with Intl API fallback)
+ * - resolveTimezone (user-selected zone, else the device's Intl zone, else UTC)
  * - getRatingClass, getRatingText, getRatingIcon (consistent Watchability tiers)
  * - showToast (debounced notification toast)
  * - openMatchDetails (modal inspector with progress bar animations & tournament routing)
@@ -71,37 +71,17 @@ function getFlagUrl(target, size = 'w40') {
 
 /**
  * Resolves user timezone.
- * Caches in sessionStorage so navigating across pages performs at most 1 geo-IP call per session.
- * Falls back to browser Intl API if geo-IP request fails.
+ * A zone the user picked wins; otherwise "local" reads the device's zone from
+ * the Intl API. Falls back to UTC when the device reports no zone.
  */
 async function resolveTimezone(selectedTimezone = 'local') {
     if (selectedTimezone && selectedTimezone !== 'local') {
         return selectedTimezone;
     }
 
-    const cachedTz = sessionStorage.getItem('findfootball-resolved-timezone');
-    if (cachedTz) {
-        return cachedTz;
-    }
-
-    try {
-        const geoRes = await fetch('https://ipapi.co/json/');
-        if (geoRes.ok) {
-            const geoData = await geoRes.json();
-            if (geoData.timezone) {
-                sessionStorage.setItem('findfootball-resolved-timezone', geoData.timezone);
-                console.log(`Detected timezone from IP lookup: ${geoData.timezone} (${geoData.country_name || ''})`);
-                return geoData.timezone;
-            }
-        }
-    } catch (err) {
-        console.warn("Geo-IP timezone lookup failed, falling back to browser Intl API:", err);
-    }
-
     try {
         const intlTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
         if (intlTz) {
-            sessionStorage.setItem('findfootball-resolved-timezone', intlTz);
             return intlTz;
         }
     } catch (e) {}

@@ -1,4 +1,5 @@
 import os
+from typing import NamedTuple
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -135,7 +136,17 @@ class PlayerContract(Base):
     player = relationship("Player", back_populates="contracts")
     team = relationship("Team", back_populates="contracts")
 
-class FallbackOdds:
+ODDS_SOURCE_BOOKMAKER = "bookmaker"  # prices observed from The Odds API
+ODDS_SOURCE_MODEL = "elo_model"      # prices computed by calculate_default_odds
+
+
+class FallbackOdds(NamedTuple):
+    """Display prices for a fixture with no odds rows.
+
+    Immutable: assigning to it raises AttributeError, so it cannot leak one
+    fixture's odds into every other odds-less fixture. Scoring checks
+    ``Fixture.odds_history`` and treats an odds-less fixture as having no odds.
+    """
     odds_home: float = 2.0
     odds_draw: float = 3.0
     odds_away: float = 2.0
@@ -191,8 +202,12 @@ class Fixture(Base):
 
     @property
     def latest_odds(self):
+        """Newest bookmaker row, else newest model row, else DEFAULT_ODDS."""
         if self.odds_history:
-            return sorted(self.odds_history, key=lambda o: o.id, reverse=True)[0]
+            return max(
+                self.odds_history,
+                key=lambda o: (o.source == ODDS_SOURCE_BOOKMAKER, o.id),
+            )
         return DEFAULT_ODDS
 
 class FixtureOdds(Base):
@@ -204,7 +219,13 @@ class FixtureOdds(Base):
     odds_home = Column(Float, nullable=False)
     odds_draw = Column(Float, nullable=False)
     odds_away = Column(Float, nullable=False)
-    
+    source = Column(
+        String,
+        nullable=False,
+        default=ODDS_SOURCE_MODEL,
+        server_default=ODDS_SOURCE_MODEL,
+    )
+
     fixture = relationship("Fixture", back_populates="odds_history")
 
 class PlayerMatchStat(Base):

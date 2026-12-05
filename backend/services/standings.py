@@ -76,39 +76,26 @@ def recalculate_tournament_team_standings(db: Session, tournament_id: int):
 
 def recalculate_team_streaks(db: Session):
     """
-    Full bulk recalculation of win/draw/loss streaks for every team from scratch,
-    replaying all finished fixtures in chronological order.
+    Full bulk recalculation of win/draw/loss streaks for every team from its
+    stored results, in one query.
 
-    This is intentionally distinct from ``settling.update_team_streaks``, which
-    applies a single match result incrementally.  Use this after batch imports or
-    data corrections where incremental updates may have accumulated drift.
+    Uses the same result set and streak rule as ``settling.refresh_team_streaks``,
+    which settlement runs for the two teams of one fixture. Finished rows
+    without a score have no result and are left out.
     """
     # Local import to avoid circular dependency (standings.py <- settling.py <- standings.py)
-    from backend.services.settling import update_team_streaks
+    from backend.services.settling import newest_first, results_query, streaks_from_results
 
-    teams = db.query(Team).all()
-    for team in teams:
-        team.win_streak = 0
-        team.draw_streak = 0
-        team.loss_streak = 0
     db.flush()
+    results_by_team = {}
+    for f in newest_first(results_query(db)):
+        results_by_team.setdefault(f.home_team_id, []).append(f)
+        results_by_team.setdefault(f.away_team_id, []).append(f)
 
-    finished_fixtures = db.query(Fixture).filter(Fixture.status == "Finished").order_by(Fixture.date_utc.asc()).all()
-    for f in finished_fixtures:
-        home_team = f.home_team
-        away_team = f.away_team
-        if not home_team or not away_team:
-            continue
-
-        # Determine outcome and delegate to shared streak-update logic
-        if f.home_score > f.away_score:
-            outcome = 1.0  # Home win
-        elif f.home_score < f.away_score:
-            outcome = 0.0  # Away win
-        else:
-            outcome = 0.5  # Draw
-
-        update_team_streaks(home_team, away_team, outcome)
+    for team in db.query(Team).all():
+        team.win_streak, team.draw_streak, team.loss_streak = streaks_from_results(
+            team.id, results_by_team.get(team.id, ())
+        )
     db.flush()
 
 

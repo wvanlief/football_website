@@ -432,7 +432,7 @@
     min-width: 2.25rem;
     width: 2.25rem;
     height: 2.25rem;
-    padding: 0.15rem !important;
+    padding: 0.15rem;
     box-sizing: border-box;
 }
 
