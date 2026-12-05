@@ -1,7 +1,7 @@
 """add source to fixture_odds
 
 Revision ID: 0eb3677d3152
-Revises: 76088938f759
+Revises: 5f5b152e98b9
 Create Date: 2026-12-04 12:00:00.000000
 
 Marks each odds row as "bookmaker" (The Odds API) or "elo_model"
@@ -21,7 +21,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '0eb3677d3152'
-down_revision: Union[str, Sequence[str], None] = '76088938f759'
+down_revision: Union[str, Sequence[str], None] = '5f5b152e98b9'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
