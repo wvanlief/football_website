@@ -5,16 +5,20 @@ adjacent case. Streaks are derived from stored results, so settling the same
 result again cannot double-count, and nothing needs to remember whether a row
 was already settled.
 """
+import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from backend.database import Competition, Fixture, Team, Tournament
 from backend.services.ingestion.fixture_upserter import FixtureUpserter
 from backend.services.lifecycle import finish_fixture
 from backend.services.providers.football_data import apply_matches_to_existing_fixtures
+from backend.services.seeder import seed
 from backend.services.standings import recalculate_team_streaks
 from backend.services.updater import _write_live_score
 
 KICKOFF = datetime(2026, 9, 12, 14, 0, tzinfo=timezone.utc)
+WC_JSON = Path("backend/data/world_cup_2026.json")
 
 
 def _league(db, name="Premier League"):
@@ -268,3 +272,43 @@ def test_streak_replay_matches_per_settle_streaks(db_session):
 
     assert per_settle == ((0, 1, 0), (0, 1, 0))
     assert (_streaks(db_session, arsenal), _streaks(db_session, chelsea)) == per_settle
+
+
+# --- The seeder does not invent streaks --------------------------------------
+
+
+def _static_elo(monkeypatch):
+    static_elo = json.loads(WC_JSON.read_text(encoding="utf-8"))["elo_ratings"]
+    monkeypatch.setattr("backend.services.seeder.fetch_current_elo_ratings", lambda: dict(static_elo))
+
+
+def _reasons(db, home_name):
+    home = db.query(Team).filter_by(name=home_name).one()
+    fixture = db.query(Fixture).filter_by(home_team_id=home.id).one()
+    return json.loads(fixture.reasons_json)
+
+
+def test_world_cup_seed_does_not_invent_win_streaks(db_session, monkeypatch):
+    _static_elo(monkeypatch)
+
+    assert seed(db_session, {"kind": "world_cup"}).status == "success"
+
+    spain = db_session.query(Team).filter_by(name="Spain").one()
+    assert _streaks(db_session, spain) == (0, 0, 0)
+    for home_name in ("Spain", "England"):
+        assert not any("win streak" in reason for reason in _reasons(db_session, home_name))
+
+
+def test_reseeding_keeps_the_streak_from_real_results(db_session, monkeypatch):
+    _static_elo(monkeypatch)
+    assert seed(db_session, {"kind": "world_cup"}).status == "success"
+    spain = db_session.query(Team).filter_by(name="Spain").one()
+    spain_match = db_session.query(Fixture).filter_by(home_team_id=spain.id).one()
+    finish_fixture(spain_match, 2, 0, db_session)
+    db_session.commit()
+
+    assert seed(db_session, {"kind": "world_cup"}).status == "success"
+
+    assert _streaks(db_session, spain) == (1, 0, 0)
+    for home_name in ("Spain", "England"):
+        assert not any("win streak" in reason for reason in _reasons(db_session, home_name))
