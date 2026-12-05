@@ -38,7 +38,8 @@ class FixtureUpserter:
     Strictly additive: creates or updates Fixture records without performing any DELETE operations.
 
     Features:
-    - Matches existing fixtures by api_id, then a unique home/away pairing, then ±12 hours when several legs exist.
+    - Matches existing fixtures by api_id, then a unique home/away pairing (a lone league-phase or
+      group row never takes a knockout rematch), then ±12 hours.
     - Registers TournamentTeam associations when home/away teams are resolved.
     - Adds default FixtureOdds with date deduplication (no duplicate odds entries for the same date).
     - Settles finished fixtures using settle_result().
@@ -170,7 +171,7 @@ class FixtureUpserter:
         date_utc: datetime,
         stage: Optional[str],
     ) -> Optional[Fixture]:
-        """Match by provider id, then a unique home/away row, then stage, then kickoff window."""
+        """Match by provider id, then a unique home/away row (no rematch possible), then stage, then kickoff window."""
         return find_existing_fixture(
             db, tournament, api_id, home_team, away_team, date_utc, stage
         )

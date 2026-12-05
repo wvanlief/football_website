@@ -11,7 +11,7 @@ A **stamp** is a provider fixture id on `fixtures.api_id`.
 - Football-Data.org: `fd_575331`
 - TheSportsDB: `tsdb_…`
 
-Overlay is additive (#142): match an existing row by provider id, then unique home/away in that tournament, then kickoff window; on match, stamp and update date/stage; on no match, INSERT. It must not DELETE and must not change home or away.
+Overlay is additive (#142): match an existing row by provider id, then unique home/away in that tournament, then kickoff window; on match, stamp and update date/stage; on no match, INSERT. It must not DELETE and must not change home or away. A knockout rematch of a league-phase pairing is a new row (#216): a lone League Phase, Group Stage or Regular Season row matches a match in another stage only inside the ±12h kickoff window.
 
 **Unstamped** means `api_id` is null or blank. The row is a local seed/draw leftover until overlay links it. Unstamped is not “unplayed”: Liverpool vs Atlético Madrid on 2026-09-09 is Finished and stamped (`fd_575331`).
 

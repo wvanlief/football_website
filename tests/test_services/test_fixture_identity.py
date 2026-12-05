@@ -23,6 +23,12 @@ def _row(db, tourney, home, away, *, stamp=None, kickoff=None, stage="League Pha
         "kickoff_window",
         "same_provider_other_leg",
         "cross_provider_single_row",
+        "same_stage_single_row",
+        "other_stage_single_row",
+        "other_stage_unstamped_row",
+        "other_stage_reversed_pairing",
+        "other_stage_same_kickoff",
+        "elimination_row_relabelled",
         "none",
     ],
 )
@@ -71,6 +77,43 @@ def test_find_existing_fixture_table(db_session, case):
     elif case == "cross_provider_single_row":
         target = _row(db_session, tourney, home, away, stamp="fd_1", kickoff=far)
         incoming_api = "of_9"
+        expected_id = target.id
+    elif case == "same_stage_single_row":
+        # Same pairing, same stage: the provider re-issued the match weeks later.
+        target = _row(db_session, tourney, home, away, stamp="fd_1", kickoff=near)
+        incoming_api = "fd_9"
+        incoming_when = far
+        expected_id = target.id
+    elif case == "other_stage_single_row":
+        # #216: a knockout rematch of a league-phase pairing is a new match.
+        _row(db_session, tourney, home, away, stamp="fd_1", kickoff=near)
+        incoming_api = "fd_9"
+        incoming_when = far
+        incoming_stage = "Round of 16"
+    elif case == "other_stage_unstamped_row":
+        _row(db_session, tourney, home, away, stamp=None, kickoff=near)
+        incoming_api = "fd_9"
+        incoming_when = far
+        incoming_stage = "Round of 16"
+    elif case == "other_stage_reversed_pairing":
+        _row(db_session, tourney, home, away, stamp="fd_1", kickoff=near)
+        incoming_api = "fd_9"
+        incoming_home, incoming_away = away, home
+        incoming_when = far
+        incoming_stage = "Round of 16"
+    elif case == "other_stage_same_kickoff":
+        # Providers label one match differently; the kickoff still identifies it.
+        target = _row(
+            db_session, tourney, home, away, stamp="fa_1", kickoff=near, stage="Regular Season"
+        )
+        incoming_api = "hl_9"
+        incoming_when = near + timedelta(hours=1)
+        expected_id = target.id
+    elif case == "elimination_row_relabelled":
+        # No rematch follows a qualifying meeting, so a lone row there is the
+        # same match with a drifted stage label and placeholder kickoff.
+        target = _row(db_session, tourney, home, away, kickoff=near, stage="Qualifying")
+        incoming_when = far
         expected_id = target.id
     else:
         _row(db_session, tourney, other_home, other_away, stamp="fd_1")
