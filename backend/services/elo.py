@@ -305,7 +305,9 @@ def sync_ratings_for_competition(db: Session, competition: Competition, now_time
         live_elo = fetch_current_elo_ratings()
         if not live_elo:
             return 0
-        for team in db.query(Team).all():
+        # eloratings.net rates countries, and some clubs share a country's name
+        # (AS Monaco is "Monaco"), so only national teams may take these ratings.
+        for team in db.query(Team).filter(Team.team_type == "National").all():
             fetched_elo = live_elo.get(team.name)
             if fetched_elo is not None and team.elo != fetched_elo:
                 team.elo = fetched_elo
