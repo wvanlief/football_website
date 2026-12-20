@@ -272,6 +272,11 @@ class IngestionEngine:
 
         self.preflight.check_fixture_count(db, tournament.id, len(raw_fixtures))
 
+        # Fold alias duplicates before resolving teams, as seed_competition
+        # does. A provider id mapped to a duplicate club would otherwise miss
+        # the existing row's home/away ids and insert beside it.
+        merge_club_aliases(db, commit=False)
+
         normalized_fixtures = []
         for item in raw_fixtures:
             norm_item = self.fd_provider.normalize_fixture_payload(
@@ -318,6 +323,9 @@ class IngestionEngine:
 
         # Additive overlay must INSERT/UPDATE a subset; never abort (or DELETE)
         # because TheSportsDB returned fewer events than already-stamped rows.
+
+        # Fold alias duplicates before resolving teams (see overlay_from_football_data).
+        merge_club_aliases(db, commit=False)
 
         normalized_fixtures = []
         for item in raw_fixtures:

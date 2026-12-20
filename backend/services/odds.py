@@ -1,8 +1,9 @@
 import os
+import traceback
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from backend.database import FixtureOdds, ODDS_SOURCE_BOOKMAKER
-from backend.utils import fetch_json_with_retry
+from backend.utils import fetch_json_with_retry, redact_secrets
 from backend.services.ingestion.normalizer import NameNormalizer
 
 def calculate_default_odds(home_elo: int, away_elo: int, neutral_venue: bool = True, home_advantage: int = 100) -> tuple[float, float, float]:
@@ -40,9 +41,13 @@ def update_odds_from_api(fixtures: list, db: Session, sport_key: str = "soccer_f
         
     normalizer = NameNormalizer()
     print(f"Fetching odds from The Odds API for {sport_key}...")
+    # The Odds API takes its key as a query parameter, so this URL is a
+    # secret: it is never cached, and logs show it redacted.
     url = f"https://api.the-odds-api.com/v4/sports/{sport_key}/odds/?apiKey={api_key}&regions=eu&markets=h2h"
     try:
-        odds_data = fetch_json_with_retry(url, provider="the_odds_api")
+        # Prices move all day and each run stores a timestamped history row,
+        # so a cached body would record old prices as new: always fetch live.
+        odds_data = fetch_json_with_retry(url, provider="the_odds_api", use_cache=False)
             
         odds_lookup = {}
         for match in odds_data:
@@ -65,10 +70,15 @@ def update_odds_from_api(fixtures: list, db: Session, sport_key: str = "soccer_f
                 h_odds = next(o["price"] for o in outcomes if normalizer.normalize(o["name"]) == home)
                 a_odds = next(o["price"] for o in outcomes if normalizer.normalize(o["name"]) == away)
                 d_odds = next(o["price"] for o in outcomes if o["name"].lower() == "draw")
-                
-                odds_lookup[(home, away)] = (h_odds, d_odds, a_odds)
-            except Exception:
-                pass
+            except StopIteration:
+                names = [o.get("name") for o in outcomes if isinstance(o, dict)]
+                print(f"Odds API: {home} vs {away} skipped: no home/draw/away prices among outcomes {names}.")
+                continue
+            except (KeyError, TypeError, AttributeError) as exc:
+                print(f"Odds API: {home} vs {away} skipped: malformed outcome ({exc!r}).")
+                continue
+
+            odds_lookup[(home, away)] = (h_odds, d_odds, a_odds)
                 
         count = 0
         now_time = datetime.now(timezone.utc)
@@ -100,4 +110,6 @@ def update_odds_from_api(fixtures: list, db: Session, sport_key: str = "soccer_f
                 
         print(f"Successfully updated historicized odds for {count} matches from The Odds API.")
     except Exception as e:
-        print(f"Error fetching/updating odds from The Odds API: {e}")
+        # One bad run must not abort the updater, but keep the stack trace.
+        print(f"Error fetching/updating odds from The Odds API: {redact_secrets(e)}")
+        print(redact_secrets(traceback.format_exc()).rstrip())

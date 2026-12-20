@@ -490,3 +490,23 @@ def test_multiple_compatible_pairings_still_use_kickoff_window(db_session):
     db_session.add(current)
     db_session.flush()
     assert find_fixture_for_match(db_session, match, teams, NameNormalizer()) is current
+
+
+@patch("backend.services.providers.football_data.fetch_json_with_retry")
+def test_http_cache_ttl_per_call_type(mock_fetch):
+    """#225: season fixtures are cached for 6 hours, team lists for 24, date-range results not at all."""
+    mock_fetch.return_value = {"matches": [], "teams": []}
+    provider = FootballDataProvider(api_key="test_key")
+
+    provider.fetch_fixtures("Premier League", 2026)
+    fixtures_call = mock_fetch.call_args
+    provider.fetch_teams("Premier League", 2026)
+    teams_call = mock_fetch.call_args
+    provider.fetch_matches("2026-09-09", "2026-09-10")
+    results_call = mock_fetch.call_args
+
+    assert fixtures_call.kwargs["use_cache"] is True
+    assert fixtures_call.kwargs["cache_ttl"] == 6 * 60 * 60
+    assert teams_call.kwargs["use_cache"] is True
+    assert teams_call.kwargs["cache_ttl"] == 24 * 60 * 60
+    assert results_call.kwargs["use_cache"] is False

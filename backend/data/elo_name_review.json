@@ -32,7 +32,8 @@
     "clubelo_name": "Hammarby",
     "confidence": 0.84,
     "elo": 1507,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "FC Midtjylland",
@@ -53,7 +54,8 @@
     "clubelo_name": "Besiktas",
     "confidence": 0.75,
     "elo": 1516,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Anderlecht",
@@ -74,7 +76,8 @@
     "clubelo_name": "M Tel Aviv",
     "confidence": 0.77,
     "elo": 1438,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "PAOK",
@@ -95,28 +98,33 @@
     "clubelo_name": "StGallen",
     "confidence": 0.76,
     "elo": 1469,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Pafos",
     "clubelo_name": "Paphos",
     "confidence": 0.73,
     "elo": 1561,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Unverified: 'Paphos' may be a different Paphos club."
   },
   {
     "api_football_name": "NEC Nijmegen",
     "clubelo_name": "Nijmegen",
     "confidence": 0.8,
     "elo": 1531,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Olympiakos Piraeus",
     "clubelo_name": "Olympiakos",
     "confidence": 0.71,
     "elo": 1663,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Hradec Králové",
@@ -312,7 +320,8 @@
     "clubelo_name": "Deportivo",
     "confidence": 0.5,
     "elo": 1500,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Coventry",
@@ -333,56 +342,71 @@
     "clubelo_name": "Debrecen",
     "confidence": 0.58,
     "elo": 1353,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Debrecen' is a Hungarian club."
   },
   {
     "api_football_name": "SV Drochtersen/Assel",
     "clubelo_name": "Cesena",
     "confidence": 0.46,
     "elo": 1365,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Cesena' is an Italian club."
   },
   {
     "api_football_name": "VfB Lübeck",
     "clubelo_name": "Slovan Liberec",
     "confidence": 0.5,
     "elo": 1431,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Slovan Liberec' is a Czech club."
   },
   {
     "api_football_name": "Union St. Gilloise",
     "clubelo_name": "St Gillis",
     "confidence": 0.67,
     "elo": 1716,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Bremer SV",
     "clubelo_name": "Beer-Sheva",
     "confidence": 0.63,
     "elo": 1466,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Beer-Sheva' is an Israeli club."
   },
   {
     "api_football_name": "Eintracht Norderstedt",
     "clubelo_name": "Randers",
     "confidence": 0.5,
     "elo": 1432,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Randers' is a Danish club."
   },
   {
     "api_football_name": "Weiche Flensburg",
     "clubelo_name": "Regensburg",
     "confidence": 0.62,
     "elo": 1314,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Regensburg' is Jahn Regensburg."
   },
   {
     "api_football_name": "SSV Jeddeloh",
     "clubelo_name": "Slaven Belupo",
     "confidence": 0.48,
     "elo": 1282,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Slaven Belupo' is a Croatian club."
   },
   {
     "api_football_name": "Racing Santander",
@@ -396,21 +420,27 @@
     "clubelo_name": "Alashkert",
     "confidence": 0.54,
     "elo": 1199,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Alashkert' is an Armenian club."
   },
   {
     "api_football_name": "HSC Hannover",
     "clubelo_name": "Hannover",
     "confidence": 0.8,
     "elo": 1527,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Hannover' is Hannover 96."
   },
   {
     "api_football_name": "Hamburger SV II",
     "clubelo_name": "Hamburg",
     "confidence": 0.64,
     "elo": 1602,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Hamburg' is the Hamburger SV first team."
   },
   {
     "api_football_name": "Le Mans",
@@ -431,14 +461,18 @@
     "clubelo_name": "Hannover",
     "confidence": 0.73,
     "elo": 1527,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Hannover' is the Hannover 96 first team."
   },
   {
     "api_football_name": "St. Pauli II",
     "clubelo_name": "St Pauli",
     "confidence": 0.8,
     "elo": 1532,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'St Pauli' is the St. Pauli first team."
   },
   {
     "api_football_name": "Bayer Leverkusen",
@@ -613,7 +647,9 @@
     "clubelo_name": "Hertha",
     "confidence": 0.48,
     "elo": 1461,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Hertha' is Hertha BSC."
   },
   {
     "api_football_name": "Lazio",
@@ -634,7 +670,8 @@
     "clubelo_name": "Milan",
     "confidence": 0.77,
     "elo": 1750,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Cagliari",
@@ -676,7 +713,8 @@
     "clubelo_name": "Roma",
     "confidence": 0.73,
     "elo": 1793,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Atalanta",
@@ -921,21 +959,27 @@
     "clubelo_name": "Vikingur",
     "confidence": 0.62,
     "elo": 1285,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Unverified: 'Vikingur' may be Vikingur Gota, also in the DB."
   },
   {
     "api_football_name": "Gornik Zabrze",
     "clubelo_name": "Gornik",
     "confidence": 0.63,
     "elo": 1452,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Unverified: 'Gornik' may be Gornik Leczna."
   },
   {
     "api_football_name": "Lech Poznan",
     "clubelo_name": "Lechia",
     "confidence": 0.59,
     "elo": 1396,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Lechia' is Lechia Gdansk."
   },
   {
     "api_football_name": "The New Saints",
@@ -956,14 +1000,17 @@
     "clubelo_name": "Hapoel Eran Hadera",
     "confidence": 0.74,
     "elo": 1190,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Hapoel Eran Hadera' is Hapoel Hadera."
   },
   {
     "api_football_name": "Vardar Skopje",
     "clubelo_name": "Vardar",
     "confidence": 0.63,
     "elo": 1099,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "FK Crvena Zvezda",
@@ -991,7 +1038,9 @@
     "clubelo_name": "Universitatea Cluj",
     "confidence": 0.77,
     "elo": 1433,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Universitatea Cluj' is a different club."
   },
   {
     "api_football_name": "Sturm Graz",
@@ -1005,14 +1054,17 @@
     "clubelo_name": "Lok Sofia",
     "confidence": 0.76,
     "elo": 1193,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Lok Sofia' is Lokomotiv Sofia."
   },
   {
     "api_football_name": "Shamrock Rovers",
     "clubelo_name": "Shamrock",
     "confidence": 0.7,
     "elo": 1313,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Slovan Bratislava",
@@ -1026,14 +1078,17 @@
     "clubelo_name": "Kairat",
     "confidence": 0.63,
     "elo": 1294,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Lincoln Red Imps FC",
     "clubelo_name": "Lincoln",
     "confidence": 0.54,
     "elo": 1065,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Unverified: 'Lincoln' may be Lincoln City."
   },
   {
     "api_football_name": "Sutjeska",
@@ -1054,28 +1109,33 @@
     "clubelo_name": "Klaksvik",
     "confidence": 0.84,
     "elo": 1189,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "FC Thun",
     "clubelo_name": "Thun",
     "confidence": 0.73,
     "elo": 1463,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "KuPS",
     "clubelo_name": "Kuopio",
     "confidence": 0.6,
     "elo": 1296,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Unverified: ClubElo name for KuPS not confirmed."
   },
   {
     "api_football_name": "Mjallby AIF",
     "clubelo_name": "Mjaellby",
     "confidence": 0.74,
     "elo": 1515,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Tre Fiori",
@@ -1096,21 +1156,26 @@
     "clubelo_name": "Lorient",
     "confidence": 0.53,
     "elo": 1639,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Lorient' is FC Lorient."
   },
   {
     "api_football_name": "Egnatia Rrogozhinë",
     "clubelo_name": "Egnatia",
     "confidence": 0.56,
     "elo": 1157,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Inter Club d'Escaldes",
     "clubelo_name": "Atletic Club Escaldes",
     "confidence": 0.71,
     "elo": 944,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Atletic Club Escaldes' is a different Andorran club."
   },
   {
     "api_football_name": "Borac Banja Luka",
@@ -1124,7 +1189,9 @@
     "clubelo_name": "Monaco",
     "confidence": 0.6,
     "elo": 1717,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Monaco' is AS Monaco."
   },
   {
     "api_football_name": "Saburtalo",
@@ -1138,7 +1205,9 @@
     "clubelo_name": "Ararat",
     "confidence": 0.6,
     "elo": 1246,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Unverified: 'Ararat' may be Ararat Yerevan, a different club."
   },
   {
     "api_football_name": "Kauno Žalgiris",
@@ -1173,21 +1242,26 @@
     "clubelo_name": "Gil Vicente",
     "confidence": 0.57,
     "elo": 1507,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Gil Vicente' is a Portuguese club."
   },
   {
     "api_football_name": "Riga",
     "clubelo_name": "FK Riga",
     "confidence": 0.73,
     "elo": 1283,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Unverified: 'FK Riga' may be a different club from Riga FC."
   },
   {
     "api_football_name": "Sabah FA",
     "clubelo_name": "Sabah",
     "confidence": 0.77,
     "elo": 1311,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Drita",
@@ -1201,14 +1275,18 @@
     "clubelo_name": "Austria Wien",
     "confidence": 0.58,
     "elo": 1398,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Austria Wien' is Austria Vienna."
   },
   {
     "api_football_name": "Qarabag",
     "clubelo_name": "Ararat",
     "confidence": 0.62,
     "elo": 1246,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Ararat' is an Armenian club."
   },
   {
     "api_football_name": "Sheriff Tiraspol",
@@ -1229,7 +1307,8 @@
     "clubelo_name": "Hajduk",
     "confidence": 0.55,
     "elo": 1426,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Ferencvarosi TC",
@@ -1250,7 +1329,9 @@
     "clubelo_name": "Verona",
     "confidence": 0.53,
     "elo": 1502,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Verona' is Hellas Verona."
   },
   {
     "api_football_name": "CSKA Sofia",
@@ -1271,14 +1352,17 @@
     "clubelo_name": "Zilina",
     "confidence": 0.83,
     "elo": 1333,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Vestri",
     "clubelo_name": "Estoril",
     "confidence": 0.77,
     "elo": 1493,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Estoril' is a Portuguese club."
   },
   {
     "api_football_name": "Aluminij",
@@ -1292,41 +1376,53 @@
     "clubelo_name": "Orenburg",
     "confidence": 0.67,
     "elo": 1343,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Orenburg' is a Russian club."
   },
   {
     "api_football_name": "Kickers Emden",
     "clubelo_name": "Cesena",
     "confidence": 0.53,
     "elo": 1365,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Cesena' is an Italian club."
   },
   {
     "api_football_name": "Phönix Lübeck",
     "clubelo_name": "Slovan Liberec",
     "confidence": 0.44,
     "elo": 1431,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Slovan Liberec' is a Czech club."
   },
   {
     "api_football_name": "Todesfelde",
     "clubelo_name": "Odense",
     "confidence": 0.62,
     "elo": 1430,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Odense' is a Danish club."
   },
   {
     "api_football_name": "Eimsbütteler TV",
     "clubelo_name": "Leicester",
     "confidence": 0.5,
     "elo": 1620,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Leicester' is Leicester City."
   },
   {
     "api_football_name": "Schöningen",
     "clubelo_name": "Groningen",
     "confidence": 0.63,
     "elo": 1438,
-    "status": "approved"
+    "status": "needs_review",
+    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
+    "note": "Wrong club: 'Groningen' is FC Groningen."
   }
 ]

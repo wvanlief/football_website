@@ -9,6 +9,10 @@ from backend.utils import fetch_url_with_retry
 from backend.services.ingestion.normalizer import NameNormalizer
 from backend.services.odds import calculate_default_odds
 
+# review_elo_matches approves a fuzzy match on its own only at or above this
+# confidence. An approved row below it needs a "reviewed_by" marker.
+AUTO_APPROVE_CONFIDENCE = 0.85
+
 def elo_to_form(elo: float) -> float:
     """
     Calculates form score from ELO rating, clamped between 45.0 and 95.0, rounded to 1 decimal place.
@@ -169,24 +173,24 @@ def review_elo_matches(db: Session, output_path: str = "backend/data/elo_name_re
 
     clubelo_names = list(clubelo_ratings.keys())
     review_list = []
-    
+    team_names = set()
+
     for team in teams:
+        team_names.add(team.name)
         prev_item = existing_map.get(team.name)
-        if prev_item and prev_item.get("status") == "approved":
-            c_name = prev_item.get("clubelo_name")
-            elo_val = clubelo_ratings.get(c_name, prev_item.get("elo", 1500))
-            review_list.append({
-                "api_football_name": team.name,
-                "clubelo_name": c_name,
-                "confidence": prev_item.get("confidence", 1.0),
-                "elo": elo_val,
-                "status": "approved"
-            })
+        if prev_item and (prev_item.get("status") == "approved" or prev_item.get("reviewed_by")):
+            # Keep approved and reviewer-decided rows as written, reviewer
+            # fields included, so a rejected match is never fuzzed again.
+            row = dict(prev_item)
+            if row.get("status") == "approved":
+                row.setdefault("confidence", 1.0)
+                row["elo"] = clubelo_ratings.get(row.get("clubelo_name"), row.get("elo", 1500))
+            review_list.append(row)
         else:
             best_name, confidence = fuzzy_match_team(team.name, clubelo_names)
             elo_val = clubelo_ratings.get(best_name, 1500)
-            status = "approved" if confidence >= 0.85 else "needs_review"
-            
+            status = "approved" if confidence >= AUTO_APPROVE_CONFIDENCE else "needs_review"
+
             review_list.append({
                 "api_football_name": team.name,
                 "clubelo_name": best_name,
@@ -194,7 +198,13 @@ def review_elo_matches(db: Session, output_path: str = "backend/data/elo_name_re
                 "elo": elo_val,
                 "status": status
             })
-        
+
+    # A reviewed team missing from the DB today keeps its row, so the decision
+    # is still there if the team is seeded again.
+    for name, item in existing_map.items():
+        if name not in team_names and item.get("reviewed_by"):
+            review_list.append(item)
+
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(review_list, f, indent=2, ensure_ascii=False)
