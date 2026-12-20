@@ -58,6 +58,8 @@ Football-Data.org seeding before 2026-09-11 resolved teams by short name with ex
 - `Shakhtar`, `Bayern` and `Man United` had aliases (added 2026-09-11), so the merge moved the inserted row onto the catalog club. That produced the same-team-ids twins (12074 beside 12193).
 - `Barça` had no alias until 2026-09-25, and `PSG` has none, so those inserted rows kept the duplicate club. The leftover SELECT reports “none”, but the stamped copy may still be on the homepage under the duplicate's name. Any seed since 2026-09-25 folds `Barça` into `Barcelona`, so 12077 should now have a same-team-ids twin.
 
+`Paris Saint-Germain FC` also missed `Paris Saint Germain` on name lookup, because the lookup key kept the hyphen. Since #165 the key reads a hyphen as a space. A Football-Data mapping that already points at a duplicate PSG club still wins. Folding that club into `Paris Saint Germain` deletes the duplicate team row, so it is a human decision, like a #145 delete.
+
 Read-only check before acting (any day, any cup):
 
 ```sql

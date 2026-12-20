@@ -200,9 +200,13 @@ class NameNormalizer:
         return TEAM_NAME_ALIASES.get(name, name)
 
     def lookup_key(self, name: str) -> str:
-        """Comparable club key: aliases, trailing years, and FC/SC prefixes stripped."""
+        """Comparable club key: aliases, trailing years, and FC/SC prefixes stripped.
+
+        A hyphen reads as a space, so "Paris Saint-Germain FC" and
+        "Paris Saint Germain" share a key.
+        """
         n = self.normalize(name)
-        n = re.sub(r"\s+\d{4}$", "", n).strip().lower()
+        n = re.sub(r"\s+\d{4}$", "", n).strip().lower().replace("-", " ")
         for prefix in ("fc ", "sc ", "ac ", "as ", "fk ", "sk ", "rb ", "rc ", "us "):
             if n.startswith(prefix):
                 n = n[len(prefix):]

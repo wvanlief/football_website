@@ -10,6 +10,8 @@ overlay resolved through those mappings, missed the draw row's home/away ids
 and inserted. Alias merging ran only after the upsert: it folded "Shakhtar"
 into "Shakhtar Donetsk", which left two rows with the same team ids, and it
 had no alias for "Barça" or "PSG", which left a stamped row on another club.
+"PSG" still has no alias, and today's resolver turns "Paris Saint-Germain FC"
+into a new club because its lookup key keeps the hyphen.
 """
 from datetime import datetime
 from unittest.mock import patch
@@ -213,3 +215,51 @@ def test_overlay_still_inserts_a_knockout_rematch_beside_the_stamped_draw_row(mo
         (rows[1].id, "fd_900016", "Round of 16"),
     ]
     assert rows[1].id != draw.id
+
+
+@patch(FD_HTTP)
+def test_seed_stamps_draw_row_when_provider_spells_paris_saint_germain_with_a_hyphen(
+    mock_http, db_session
+):
+    """Regression: "Paris Saint-Germain FC" became a new club, so the overlay inserted beside the draw row."""
+    _, tourney = _ucl(db_session)
+    villarreal = _club(db_session, "Villarreal")
+    psg = _club(db_session, "Paris Saint Germain", elo=1967)
+    _club(db_session, "Paris FC", elo=1629)
+    draw = _draw_row(db_session, tourney, villarreal, psg, datetime(2026, 11, 3, 20, 0))
+    db_session.commit()
+
+    mock_http.side_effect = _fd_http([
+        _fd_match(
+            900082,
+            "2026-11-03T20:00:00Z",
+            _fd_team(94, "Villarreal CF", "Villarreal"),
+            _fd_team(524, "Paris Saint-Germain FC", "PSG"),
+        ),
+    ])
+    _engine().seed_competition(
+        db_session,
+        competition_name="UEFA Champions League",
+        competition_type="Cup",
+        format_engine="league_phase_knockout",
+        api_league_id=2,
+    )
+
+    rows = db_session.query(Fixture).filter_by(tournament_id=tourney.id).all()
+    assert [(row.id, row.api_id) for row in rows] == [(draw.id, "fd_900082")]
+    assert rows[0].away_team_id == psg.id
+    assert db_session.query(Team).filter(Team.name == "Paris Saint-Germain FC").count() == 0
+
+
+def test_hyphen_folding_keeps_paris_fc_apart_from_paris_saint_germain(db_session):
+    """Adjacent: Paris FC still resolves to itself, and PSG's short name alone creates no match."""
+    psg = _club(db_session, "Paris Saint Germain", elo=1967)
+    paris_fc = _club(db_session, "Paris FC", elo=1629)
+    db_session.commit()
+
+    provider = FootballDataProvider(api_key="fd-test-key")
+    resolved_psg = provider.resolve_team(db_session, _fd_team(524, "Paris Saint-Germain FC", "PSG"))
+    resolved_paris_fc = provider.resolve_team(db_session, _fd_team(1045, "Paris FC", "Paris FC"))
+
+    assert resolved_psg.id == psg.id
+    assert resolved_paris_fc.id == paris_fc.id
