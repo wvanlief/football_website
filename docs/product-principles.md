@@ -77,7 +77,7 @@ A tournament is active when `Tournament.status == "Active"` (`active_tournament_
 
 ### Stamped and unstamped fixtures
 
-A stamp is a provider fixture id on `Fixture.api_id`. Once a tournament has at least one stamped fixture, its Scheduled unstamped rows are left out of discovery (`scheduled_unstamped_clause` in `eligibility.py`). Finished unstamped rows stay. [docs/agents/european-cup-stamping.md](agents/european-cup-stamping.md) explains why. #165 decided that the calendar should apply the same rule.
+A stamp is a provider fixture id on `Fixture.api_id`. Once a tournament has at least one stamped fixture, its Scheduled unstamped rows are left out of discovery (`scheduled_unstamped_clause` in `eligibility.py`). Finished unstamped rows stay. [docs/agents/european-cup-stamping.md](agents/european-cup-stamping.md) explains why. The calendar applies the same rule (#165).
 
 ### Upcoming
 
@@ -148,7 +148,7 @@ Exploration shows every fixture in the slice the user picked, including low scor
 
 The homepage region and competition filters narrow the discovery feed in the browser. They cannot reach fixtures the feed left out. Rating filters (#98) and favorite teams (#69) are still open.
 
-Where exploration labels a match "next" or "upcoming", the upcoming rule applies. Scheduled unstamped rows should be hidden as they are in discovery (#165).
+Where exploration labels a match "next" or "upcoming", the upcoming rule applies. Scheduled unstamped rows should be hidden as they are in discovery. The calendar does this (#165).
 
 ## Known gaps
 
@@ -160,7 +160,7 @@ Places where the code does not yet follow the rules above, and the issue that fi
 | The off-season fallback runs only when the 30-day window is empty. A window that holds only results skips it. | #193 |
 | The homepage date check keeps a Scheduled match whose kickoff passed earlier today. | None yet. #193's today-edge tests are the closest. |
 | The team page and the countries list treat any unfinished match as future, so a stale Scheduled row can show as "next match". | #194 |
-| The calendar does not apply the unstamped rule. | #194, #165 |
+| The team page and the countries list do not apply the unstamped rule. | #194 |
 | The tier rule exists in several places. The homepage week (3 to qualify, then top 8, else top 7) and the Hot List (top 7) use different fallbacks. | #196, #193 |
 | Must Watch starts at 71.7 in code and at 72.0 in ADR-0005 and CONTEXT.md. | #233 |
 | ADR-0005's window promotion (top 2 or top 5 of the 8-day window) is not implemented. Tiers come from the score alone. | None. #196 keeps today's behaviour. |
