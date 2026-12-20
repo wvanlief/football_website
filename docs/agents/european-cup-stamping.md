@@ -76,13 +76,11 @@ ORDER BY f.date_utc, f.id;
 
 ## What the app shows
 
-Once a tournament has **any** stamp, `backend/crud/fixture.py` `_scheduled_unstamped_clause` omits **scheduled unstamped** rows in that tournament. Homepage feed, tournament fixture lists, and recommended use that clause. All three 2026/27 European cups already have stamps, so the 448 leftovers are hidden on those surfaces.
+Once a tournament has **any** stamp, `scheduled_unstamped_clause` in `backend/services/eligibility.py` omits **scheduled unstamped** rows in that tournament. Homepage feed, tournament fixture lists, recommended and the calendar (`get_calendar_fixtures` in `backend/services/queries.py`, since #165) use that clause. All three 2026/27 European cups already have stamps, so the 448 leftovers are hidden on those surfaces.
 
 Stamped copies are what the visitor sees (Shakhtar vs Sporting as 12193, not 12074).
 
-Official unstamped rows with **no** twin are hidden too — Barcelona vs Aston Villa on 2026-11-03 is missing from those feeds.
-
-`get_calendar_fixtures` in `backend/services/queries.py` does **not** apply the hide rule. Calendar for a European cup can still list leftovers.
+Official unstamped rows with **no** same-team-ids twin are hidden too. Barcelona vs Aston Villa (12077) is hidden; a stamped copy on a duplicate club, if there is one, is shown under that club's name.
 
 Finished unstamped rows stay eligible. The 448 leftovers are all Scheduled.
 

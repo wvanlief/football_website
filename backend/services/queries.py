@@ -18,6 +18,7 @@ import backend.crud.team as crud_team
 from backend.services.eligibility import (
     eligible_fixtures,
     recommended_fixtures as eligible_recommended_fixtures,
+    scheduled_unstamped_clause,
     select_recommended,
 )
 from backend.services.enrichment import (
@@ -518,6 +519,13 @@ def get_calendar_fixtures(db: Session, tz_str: str, tournament_id: int = None, s
     )
     if tournament_id is not None:
         q = q.filter(Fixture.tournament_id == tournament_id)
+        target_ids = [tournament_id]
+    else:
+        target_ids = [row.id for row in db.query(Tournament.id).all()]
+    # Same hide rule as the homepage feed and fixture lists: once a
+    # tournament has a stamped fixture, its scheduled unstamped rows are
+    # draw leftovers.
+    q = q.filter(scheduled_unstamped_clause(db, target_ids))
     fixtures = q.all()
 
     fixtures.sort(key=lambda x: x.date_utc)

@@ -13,7 +13,7 @@ had no alias for "Barça" or "PSG", which left a stamped row on another club.
 "PSG" still has no alias, and today's resolver turns "Paris Saint-Germain FC"
 into a new club because its lookup key keeps the hyphen.
 """
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -22,6 +22,7 @@ from backend.crud.mapping import link_team_external_id
 from backend.database import Competition, Fixture, Team, Tournament
 from backend.services.ingestion.engine import IngestionEngine
 from backend.services.providers.football_data import FootballDataProvider
+from backend.services.queries import get_calendar_fixtures
 
 FD_HTTP = "backend.services.providers.football_data.fetch_json_with_retry"
 
@@ -263,3 +264,45 @@ def test_hyphen_folding_keeps_paris_fc_apart_from_paris_saint_germain(db_session
 
     assert resolved_psg.id == psg.id
     assert resolved_paris_fc.id == paris_fc.id
+
+
+def test_calendar_hides_scheduled_unstamped_rows_once_tournament_is_stamped(db_session):
+    """Regression: the calendar listed draw leftovers that the feed and fixture lists already hide."""
+    _, stamped_cup = _ucl(db_session)
+    other_comp = Competition(name="Unstamped Cup", type="Cup", format_engine="cup")
+    db_session.add(other_comp)
+    db_session.flush()
+    unstamped_cup = Tournament(competition_id=other_comp.id, season_name="2026/27", status="Active")
+    db_session.add(unstamped_cup)
+    db_session.flush()
+
+    a, b, c, d = (_club(db_session, name) for name in ("Cal A", "Cal B", "Cal C", "Cal D"))
+    kickoff = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0) + timedelta(days=3)
+    stamped = _draw_row(db_session, stamped_cup, a, b, kickoff)
+    stamped.api_id = "fd_1"
+    leftover = _draw_row(db_session, stamped_cup, c, d, kickoff)
+    finished = _draw_row(db_session, stamped_cup, b, c, kickoff - timedelta(days=6))
+    finished.status = "Finished"
+    finished.home_score, finished.away_score = 1, 0
+    unstamped_only = _draw_row(db_session, unstamped_cup, a, d, kickoff)
+    db_session.commit()
+
+    start = (kickoff - timedelta(days=10)).strftime("%Y-%m-%d")
+    end = (kickoff + timedelta(days=10)).strftime("%Y-%m-%d")
+
+    stamped_ids = {
+        row["id"]
+        for row in get_calendar_fixtures(
+            db_session, "UTC", tournament_id=stamped_cup.id, start_date_str=start, end_date_str=end
+        )
+    }
+    assert stamped_ids == {stamped.id, finished.id}
+    assert leftover.id not in stamped_ids
+
+    other_ids = {
+        row["id"]
+        for row in get_calendar_fixtures(
+            db_session, "UTC", tournament_id=unstamped_cup.id, start_date_str=start, end_date_str=end
+        )
+    }
+    assert other_ids == {unstamped_only.id}
