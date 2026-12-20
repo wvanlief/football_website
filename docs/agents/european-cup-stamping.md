@@ -13,13 +13,15 @@ A **stamp** is a provider fixture id on `fixtures.api_id`.
 
 Overlay is additive (#142): match an existing row by provider id, then unique home/away in that tournament, then kickoff window; on match, stamp and update date/stage; on no match, INSERT. It must not DELETE and must not change home or away. A knockout rematch of a league-phase pairing is a new row (#216): a lone League Phase, Group Stage or Regular Season row matches a match in another stage only inside the ±12h kickoff window.
 
+The home/away lookup compares team **ids**, so the provider's teams must resolve to the same clubs as the existing row. A provider team resolves through its external-id mapping first, then by name. `seed_competition` (seed-one) and both overlay methods run `merge_club_aliases` before they resolve teams, so a mapping onto a known alias duplicate is folded into the catalog club first (#165).
+
 **Unstamped** means `api_id` is null or blank. The row is a local seed/draw leftover until overlay links it. Unstamped is not “unplayed”: Liverpool vs Atlético Madrid on 2026-09-09 is Finished and stamped (`fd_575331`).
 
 ## Leftover SELECT (#145)
 
 Scheduled, unstamped, 2026/27 European cups, and no stamped twin with the **same** `tournament_id` + `home_team_id` + `away_team_id`. That result is not a delete list.
 
-- Official pairing still in the result (example: Liverpool vs Atlético, or Barcelona vs Aston Villa with no `fd_…` row) → overlay missed it → leave the row.
+- Official pairing still in the result (example: Liverpool vs Atlético, or Barcelona vs Aston Villa with no `fd_…` row) → overlay missed it, or stamped a copy on a duplicate club (see “Why overlay inserted beside draw rows”) → leave the row.
 - Invented knockout placeholders (Play-offs through Final before those rounds exist in the provider) → human may delete.
 - Unstamped row whose stamped twin already exists with the same team ids → overlay inserted beside the draw row; the unstamped id is the leftover.
 
@@ -47,6 +49,29 @@ Known official 2026-11-03 UCL slots:
 | 12077 | Barcelona vs Aston Villa | none |
 | 12082 | Villarreal vs Paris Saint Germain | none |
 
+## Why overlay inserted beside draw rows (#165)
+
+Reconstructed from code history and a local replica copy; not yet checked against production rows.
+
+Football-Data.org seeding before 2026-09-11 resolved teams by short name with exact matching. It created duplicate clubs (`Shakhtar`, `Barça`, `PSG`, `Bayern`, `Man United`, `Atleti`, `Roma`) and mapped the Football-Data team ids onto them. The overlay behind the snapshot resolved teams through those mappings. Its home/away lookup therefore missed the draw row, which uses the catalog club, and it inserted. `merge_club_aliases` ran only **after** that upsert:
+
+- `Shakhtar`, `Bayern` and `Man United` had aliases (added 2026-09-11), so the merge moved the inserted row onto the catalog club. That produced the same-team-ids twins (12074 beside 12193).
+- `Barça` had no alias until 2026-09-25, and `PSG` has none, so those inserted rows kept the duplicate club. The leftover SELECT reports “none”, but the stamped copy may still be on the homepage under the duplicate's name. Any seed since 2026-09-25 folds `Barça` into `Barcelona`, so 12077 should now have a same-team-ids twin.
+
+Read-only check before acting (any day, any cup):
+
+```sql
+SELECT f.id, f.api_id, f.stage, f.date_utc, th.id, th.name, ta.id, ta.name
+FROM fixtures f
+JOIN tournaments t ON t.id = f.tournament_id
+JOIN competitions c ON c.id = t.competition_id
+JOIN teams th ON th.id = f.home_team_id
+JOIN teams ta ON ta.id = f.away_team_id
+WHERE c.name = 'UEFA Champions League' AND t.season_name = '2026/27'
+  AND f.date_utc >= '2026-11-03' AND f.date_utc < '2026-11-04'
+ORDER BY f.date_utc, f.id;
+```
+
 ## What the app shows
 
 Once a tournament has **any** stamp, `backend/crud/fixture.py` `_scheduled_unstamped_clause` omits **scheduled unstamped** rows in that tournament. Homepage feed, tournament fixture lists, and recommended use that clause. All three 2026/27 European cups already have stamps, so the 448 leftovers are hidden on those surfaces.
@@ -64,5 +89,5 @@ Finished unstamped rows stay eligible. The 448 leftovers are all Scheduled.
 1. Re-count before acting; the snapshot above ages.
 2. Human SQL only for DELETE. Do not add a purge job to seeder, updater, or overlay.
 3. Do not mass-delete the leftover SELECT.
-4. Prefer stamping the existing row over inserting a second official pairing.
+4. Prefer stamping the existing row over inserting a second official pairing. Merge alias duplicates before resolving provider teams.
 5. After overlay, confirm a known official pairing is stamped (Liverpool vs Atlético 2026-09-09) and that a leftover invented pairing is hidden on the homepage.
