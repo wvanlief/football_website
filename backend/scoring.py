@@ -86,13 +86,22 @@ WEIGHT_PRESETS = {
     }
 }
 
+# Odds component for a fixture with no odds rows: the neutral 0-100 midpoint
+# rather than a score computed from placeholder prices.
+NEUTRAL_ODDS_SCORE = 50.0
+
 CONMEBOL_COUNTRIES = {"Argentina", "Brazil", "Uruguay", "Colombia", "Chile", "Paraguay", "Ecuador", "Peru", "Bolivia", "Venezuela", "ARG", "BRA", "URU", "COL", "CHI", "PAR", "ECU", "PER", "BOL", "VEN"}
 CONCACAF_COUNTRIES = {"USA", "Canada", "Mexico", "Costa Rica", "Jamaica", "Panama", "USA", "CAN", "MEX", "CRC", "JAM", "PAN"}
 
 
+def _has_rating(team: Team) -> bool:
+    """A missing ELO or the 1500 default means the team has no real rating."""
+    return bool(team and team.elo and team.elo != 1500)
+
+
 def get_regional_baseline_elo(team: Team, comp_name: str = "") -> float:
     """Returns baseline ELO for unranked clubs based on region/country."""
-    if team and team.elo and team.elo != 1500:
+    if _has_rating(team):
         return float(team.elo)
 
     c_code = team.country_code if (team and team.country_code) else ""
@@ -249,11 +258,15 @@ def _compute_watchability(
     # ELO combined score: 70% proximity (similar strength), 30% elite clash quality
     elo_score = (elo_proximity * 0.7) + (elo_quality * 0.3)
 
-    if elo_diff <= 80:
+    # ELO comparisons need a real rating on both sides. A 1500 default or a
+    # regional baseline says nothing about how close two teams are.
+    both_rated = _has_rating(home_team) and _has_rating(away_team)
+
+    if both_rated and elo_diff <= 80:
         reasons.append(f"Highly competitive matchup: ELO ratings are extremely close (diff: {elo_diff}).")
-    elif elo_diff <= 180:
+    elif both_rated and elo_diff <= 180:
         reasons.append(f"Well-matched clash: ELO difference is only {elo_diff} points.")
-    elif elo_diff > 350:
+    elif both_rated and elo_diff > 350:
         if home_team.elo < away_team.elo and home_team.form_score > 75:
             reasons.append(f"David vs. Goliath: Underdog {home_team.name} in great form challenging {away_team.name}!")
         elif away_team.elo < home_team.elo and away_team.form_score > 75:
@@ -265,22 +278,27 @@ def _compute_watchability(
         reasons.append(f"Elite tier clash: Average ELO of both teams is exceptionally high ({int(elo_avg)}).")
 
     # 2. Betting Odds Competitiveness
-    # Smaller diff in odds means a highly unpredictable, tight game
-    latest_odds = fixture.latest_odds
-    odds_diff = abs(latest_odds.odds_home - latest_odds.odds_away)
-    # Proximity: 100 when odds are equal, drops as gap increases
-    odds_proximity = max(0.0, 100.0 - (odds_diff * 25.0))
+    # No odds rows means no odds signal. DEFAULT_ODDS' even prices would read
+    # as a near-maximum tight game, so score the component at the midpoint.
+    if not fixture.odds_history:
+        odds_score = NEUTRAL_ODDS_SCORE
+    else:
+        # Smaller diff in odds means a highly unpredictable, tight game
+        latest_odds = fixture.latest_odds
+        odds_diff = abs(latest_odds.odds_home - latest_odds.odds_away)
+        # Proximity: 100 when odds are equal, drops as gap increases
+        odds_proximity = max(0.0, 100.0 - (odds_diff * 25.0))
 
-    # Draw index: Lower draw odds indicate bookies expect a very tight, hard-to-break game
-    draw_index = max(0.0, 100.0 - ((latest_odds.odds_draw - 2.5) * 40.0))
+        # Draw index: Lower draw odds indicate bookies expect a very tight, hard-to-break game
+        draw_index = max(0.0, 100.0 - ((latest_odds.odds_draw - 2.5) * 40.0))
 
-    odds_score = (odds_proximity * 0.8) + (draw_index * 0.2)
-    odds_score = min(100.0, max(0.0, odds_score))
+        odds_score = (odds_proximity * 0.8) + (draw_index * 0.2)
+        odds_score = min(100.0, max(0.0, odds_score))
 
-    if odds_diff < 0.4:
-        reasons.append("Bookmakers predict an extremely tight game with almost even odds.")
-    elif odds_diff > 2.5:
-        reasons.append("High odds disparity: Expect a lot of goals or a dominant display.")
+        if odds_diff < 0.4:
+            reasons.append("Bookmakers predict an extremely tight game with almost even odds.")
+        elif odds_diff > 2.5:
+            reasons.append("High odds disparity: Expect a lot of goals or a dominant display.")
 
     # 3. Form Score (Team & Player Form)
     team_form = (home_team.form_score + away_team.form_score) / 2.0
@@ -384,15 +402,16 @@ def _compute_watchability(
             "Final": 100.0
         }
         stage_score = stage_scores.get(fixture.stage, 60.0)
+        comp_prefix = f"{comp_name} " if comp_name else ""
 
         if fixture.stage != "Group Stage":
             narrative_score = stage_score
-            reasons.append(f"High stakes: World Cup {fixture.stage} knockout match (winner takes all).")
+            reasons.append(f"High stakes: {comp_prefix}{fixture.stage} knockout match (winner takes all).")
         else:
             # Dynamic stakes calculation for Group Stage based on qualification probabilities
             probs = get_simulation_probabilities(fixture.tournament_id)
             group_letter = _group_letter(db, fixture.tournament_id, home_team.id)
-            reasons.append(f"Crucial World Cup Group {group_letter} clash.")
+            reasons.append(f"Crucial {comp_prefix}Group {group_letter} clash.")
 
             if home_team.name in probs and away_team.name in probs:
                 p_home = probs[home_team.name]

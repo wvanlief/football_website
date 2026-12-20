@@ -6,6 +6,7 @@ from backend.database import Competition, Tournament, Fixture, Team, ExternalTea
 from backend.crud.mapping import get_external_id_for_competition, get_team_by_external_id
 from backend.services.ingestion.engine import IngestionEngine, seed_competition
 from backend.services.ingestion.preflight import IngestionAborted
+from backend.services.providers.openfootball import OpenFootballProvider
 
 FD_ARSENAL_CREST = "https://crests.football-data.org/57.png"
 FD_UNITED_CREST = "https://crests.football-data.org/66.png"
@@ -407,3 +408,13 @@ def test_seed_competition_builds_engine_when_omitted(monkeypatch):
 
     assert len(created) == 1
     assert result is created[0]
+
+
+@patch("backend.services.providers.openfootball.fetch_json_with_retry")
+def test_openfootball_season_fixtures_cached_for_six_hours(mock_of_http):
+    """#225: openfootball season files used the never-expiring HTTP cache."""
+    mock_of_http.return_value = {"matches": []}
+    OpenFootballProvider().fetch_fixtures("Premier League", 2026)
+
+    assert mock_of_http.call_count == 1
+    assert mock_of_http.call_args.kwargs["cache_ttl"] == 6 * 60 * 60

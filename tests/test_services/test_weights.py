@@ -72,7 +72,7 @@ def test_score_dynamic_stakes(db_session):
         mock_get_probs.return_value = {}
         res = score(f, db_session)
         assert res["narrative_score"] == 60.0
-        assert any("Crucial World Cup Group A clash" in r for r in res["reasons"])
+        assert any("Crucial World Cup Test Group A clash" in r for r in res["reasons"])
 
     # 2. Test high stakes decider: both teams at 50%
     with patch("backend.scoring.get_simulation_probabilities") as mock_get_probs:

@@ -3,10 +3,15 @@ import json
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from backend.database import Team, Fixture, FixtureOdds, EloHistory, Competition
+from backend.database import ODDS_SOURCE_BOOKMAKER, ODDS_SOURCE_MODEL
 from backend.scoring import score
 from backend.utils import fetch_url_with_retry
 from backend.services.ingestion.normalizer import NameNormalizer
 from backend.services.odds import calculate_default_odds
+
+# review_elo_matches approves a fuzzy match on its own only at or above this
+# confidence. An approved row below it needs a "reviewed_by" marker.
+AUTO_APPROVE_CONFIDENCE = 0.85
 
 def elo_to_form(elo: float) -> float:
     """
@@ -138,17 +143,20 @@ def fuzzy_match_team(team_name: str, clubelo_names: list[str]) -> tuple[str, flo
             
     return best_name or "", best_score
 
-def review_elo_matches(db: Session, output_path: str = "backend/data/elo_name_review.json"):
-    """Generates an ELO match review file comparing DB club teams with ClubElo database."""
+def review_elo_matches(db: Session, output_path: str = "backend/data/elo_name_review.json") -> bool:
+    """Generates an ELO match review file comparing DB club teams with ClubElo database.
+
+    Returns False when no review file could be written.
+    """
     teams = db.query(Team).filter(Team.team_type == "Club", Team.elo_source == "clubelo").all()
     if not teams:
         print("No club teams found in DB. Did you fetch teams first?")
-        return
-        
+        return False
+
     clubelo_ratings = fetch_clubelo_ratings()
     if not clubelo_ratings:
         print("Failed to fetch ClubElo ratings.")
-        return
+        return False
 
     existing_map = {}
     if os.path.exists(output_path):
@@ -165,24 +173,24 @@ def review_elo_matches(db: Session, output_path: str = "backend/data/elo_name_re
 
     clubelo_names = list(clubelo_ratings.keys())
     review_list = []
-    
+    team_names = set()
+
     for team in teams:
+        team_names.add(team.name)
         prev_item = existing_map.get(team.name)
-        if prev_item and prev_item.get("status") == "approved":
-            c_name = prev_item.get("clubelo_name")
-            elo_val = clubelo_ratings.get(c_name, prev_item.get("elo", 1500))
-            review_list.append({
-                "api_football_name": team.name,
-                "clubelo_name": c_name,
-                "confidence": prev_item.get("confidence", 1.0),
-                "elo": elo_val,
-                "status": "approved"
-            })
+        if prev_item and (prev_item.get("status") == "approved" or prev_item.get("reviewed_by")):
+            # Keep approved and reviewer-decided rows as written, reviewer
+            # fields included, so a rejected match is never fuzzed again.
+            row = dict(prev_item)
+            if row.get("status") == "approved":
+                row.setdefault("confidence", 1.0)
+                row["elo"] = clubelo_ratings.get(row.get("clubelo_name"), row.get("elo", 1500))
+            review_list.append(row)
         else:
             best_name, confidence = fuzzy_match_team(team.name, clubelo_names)
             elo_val = clubelo_ratings.get(best_name, 1500)
-            status = "approved" if confidence >= 0.85 else "needs_review"
-            
+            status = "approved" if confidence >= AUTO_APPROVE_CONFIDENCE else "needs_review"
+
             review_list.append({
                 "api_football_name": team.name,
                 "clubelo_name": best_name,
@@ -190,12 +198,19 @@ def review_elo_matches(db: Session, output_path: str = "backend/data/elo_name_re
                 "elo": elo_val,
                 "status": status
             })
-        
+
+    # A reviewed team missing from the DB today keeps its row, so the decision
+    # is still there if the team is seeded again.
+    for name, item in existing_map.items():
+        if name not in team_names and item.get("reviewed_by"):
+            review_list.append(item)
+
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(review_list, f, indent=2, ensure_ascii=False)
         
     print(f"Generated ELO review file: {output_path}")
+    return True
 
 def record_elo_history(db: Session, team_id: int, elo_rating: int, recorded_at: datetime | None = None) -> EloHistory:
     """
@@ -227,11 +242,14 @@ def record_elo_history(db: Session, team_id: int, elo_rating: int, recorded_at: 
         db.add(history)
         return history
 
-def apply_elo_matches(db: Session, file_path: str):
-    """Applies verified ELO mappings from elo_name_review.json to DB."""
+def apply_elo_matches(db: Session, file_path: str) -> bool:
+    """Applies verified ELO mappings from elo_name_review.json to DB.
+
+    Returns False when the review file is missing.
+    """
     if not os.path.exists(file_path):
         print(f"ELO review file {file_path} not found.")
-        return
+        return False
         
     with open(file_path, "r", encoding="utf-8") as f:
         review_list = json.load(f)
@@ -271,24 +289,32 @@ def apply_elo_matches(db: Session, file_path: str):
                 home_advantage=home_adv
             )
             
-            if f.latest_odds:
-                f.latest_odds.odds_home = h_odds
-                f.latest_odds.odds_draw = d_odds
-                f.latest_odds.odds_away = a_odds
-            else:
-                new_odds = FixtureOdds(
-                    fixture_id=f.id,
-                    recorded_at=f.date_utc,
+            # Odds history is append-only: add a model row when the computed
+            # prices change, and never edit a row (bookmaker rows above all).
+            latest_model = max(
+                (o for o in f.odds_history if o.source != ODDS_SOURCE_BOOKMAKER),
+                key=lambda o: o.id,
+                default=None,
+            )
+            latest_prices = (
+                (latest_model.odds_home, latest_model.odds_draw, latest_model.odds_away)
+                if latest_model else None
+            )
+            if latest_prices != (h_odds, d_odds, a_odds):
+                f.odds_history.append(FixtureOdds(
+                    recorded_at=now_time,
                     odds_home=h_odds,
                     odds_draw=d_odds,
-                    odds_away=a_odds
-                )
-                db.add(new_odds)
-                
+                    odds_away=a_odds,
+                    source=ODDS_SOURCE_MODEL,
+                ))
+                db.flush()
+
             score(f, db)
             
     db.commit()
     print("Successfully updated default odds and watchability scores across all fixtures.")
+    return True
 
 
 def sync_ratings_for_competition(db: Session, competition: Competition, now_time: datetime | None = None) -> int:

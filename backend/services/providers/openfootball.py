@@ -7,7 +7,7 @@ from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-from backend.utils import fetch_json_with_retry
+from backend.utils import CACHE_TTL_SEASON_FIXTURES, fetch_json_with_retry
 from backend.services.ingestion.normalizer import NameNormalizer
 from backend.services.ingestion.team_resolver import TeamResolver
 
@@ -76,6 +76,7 @@ class OpenFootballProvider:
                 url,
                 headers={"User-Agent": "Mozilla/5.0"},
                 provider="openfootball",
+                cache_ttl=CACHE_TTL_SEASON_FIXTURES,
             )
             if not isinstance(res, dict) or "matches" not in res:
                 return []

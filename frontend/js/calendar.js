@@ -157,65 +157,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // Six full weeks (42 cells) keep the grid height stable. Every cell is a real
+    // date counted from one anchor, the Sunday on or before the 1st (the header
+    // starts on Sunday), so padding shows the adjacent months' actual days.
+    // UTC arithmetic keeps host DST transitions out of the day count.
     function getDaysInMonthGrid(year, month) {
-        const firstDay = new Date(year, month, 1);
-        const lastDay = new Date(year, month + 1, 0);
-        
-        const startDayOfWeek = firstDay.getDay(); 
-        const totalDays = lastDay.getDate();
-        
-        const prevMonthLastDay = new Date(year, month, 0).getDate();
+        const firstOfMonth = new Date(Date.UTC(year, month, 1));
+        const startDayOfWeek = firstOfMonth.getUTCDay(); // 0 = Sunday
         const gridDays = [];
-        
-        // Previous month days to pad
-        for (let i = startDayOfWeek - 1; i >= 0; i--) {
+
+        for (let i = 0; i < 42; i++) {
+            const cellDate = new Date(Date.UTC(year, month, 1 - startDayOfWeek + i));
             gridDays.push({
-                dayNumber: prevMonthLastDay - i,
-                month: month === 0 ? 11 : month - 1,
-                year: month === 0 ? year - 1 : year,
-                isCurrentMonth: false
+                dayNumber: cellDate.getUTCDate(),
+                month: cellDate.getUTCMonth(),
+                year: cellDate.getUTCFullYear(),
+                isCurrentMonth: cellDate.getUTCMonth() === firstOfMonth.getUTCMonth()
+                    && cellDate.getUTCFullYear() === firstOfMonth.getUTCFullYear()
             });
         }
-        
-        // Current month days
-        for (let i = 1; i <= totalDays; i++) {
-            gridDays.push({
-                dayNumber: i,
-                month: month,
-                year: year,
-                isCurrentMonth: true
-            });
-        }
-        
-        // Next month days to pad
-        const remaining = 7 - (gridDays.length % 7);
-        if (remaining < 7) {
-            for (let i = 1; i <= remaining; i++) {
-                gridDays.push({
-                    dayNumber: i,
-                    month: month === 11 ? 0 : month + 1,
-                    year: month === 11 ? year + 1 : year,
-                    isCurrentMonth: false
-                });
-            }
-        }
-        
-        // Ensure 6 complete weeks (42 cells) to keep height stable
-        if (gridDays.length < 42) {
-            const currentLength = gridDays.length;
-            const nextMonthStart = gridDays[currentLength - 1].dayNumber + 1;
-            const nextM = gridDays[currentLength - 1].month;
-            const nextY = gridDays[currentLength - 1].year;
-            for (let i = 0; i < 42 - currentLength; i++) {
-                gridDays.push({
-                    dayNumber: nextMonthStart + i,
-                    month: nextM,
-                    year: nextY,
-                    isCurrentMonth: false
-                });
-            }
-        }
-        
+
         return gridDays;
     }
 

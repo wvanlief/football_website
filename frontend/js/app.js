@@ -892,6 +892,58 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Docked Side Inspector Panel Renderer
+    // Decimal odds count only when all three prices are finite and above 1.
+    function readFixtureOdds(odds) {
+        if (!odds) return null;
+        const prices = [odds.home, odds.draw, odds.away];
+        const usable = prices.every(p => typeof p === 'number' && Number.isFinite(p) && p > 1);
+        return usable ? { home: odds.home, draw: odds.draw, away: odds.away } : null;
+    }
+
+    // Home / draw / away percentages implied by decimal odds, with the margin removed.
+    function impliedProbabilities(odds) {
+        const raw = [1 / odds.home, 1 / odds.draw, 1 / odds.away];
+        const total = raw[0] + raw[1] + raw[2];
+        return raw.map(r => (r / total) * 100);
+    }
+
+    function inspectorOddsSections(match) {
+        const odds = readFixtureOdds(match.odds);
+        if (!odds) {
+            return `
+                <div class="inspector-section">
+                    <h4><i class="fa-solid fa-arrow-trend-up"></i> Match Odds</h4>
+                    <div class="odds-preview-box"><span>No odds available</span></div>
+                </div>`;
+        }
+
+        const [pHome, pDraw, pAway] = impliedProbabilities(odds);
+        const segment = (cls, label, pct) =>
+            `<div class="prob-seg ${cls}" style="width: ${pct.toFixed(1)}%;" title="${label}: ${Math.round(pct)}%">${Math.round(pct)}%</div>`;
+
+        return `
+                <div class="inspector-section">
+                    <h4><i class="fa-solid fa-chart-pie"></i> Implied Probabilities</h4>
+                    <div class="prob-bar">
+                        ${segment('seg-home', 'Home Win', pHome)}
+                        ${segment('seg-draw', 'Draw', pDraw)}
+                        ${segment('seg-away', 'Away Win', pAway)}
+                    </div>
+                </div>
+
+                <div class="inspector-section">
+                    <h4><i class="fa-solid fa-arrow-trend-up"></i> Match Odds</h4>
+                    <div class="odds-preview-box">
+                        <span>H: <strong>${odds.home.toFixed(2)}</strong></span>
+                        <span>D: <strong>${odds.draw.toFixed(2)}</strong></span>
+                        <span>A: <strong>${odds.away.toFixed(2)}</strong></span>
+                    </div>
+                    <ul class="driver-tags" style="margin-top: 6px;">
+                        <li>May be an ELO-model estimate rather than a bookmaker price.</li>
+                    </ul>
+                </div>`;
+    }
+
     function openMatchInSideInspector(match, cardElement) {
         const inspector = document.getElementById('proto-inspector');
         if (!inspector) return;
@@ -907,12 +959,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const driversList = match.reasons && match.reasons.length > 0
             ? match.reasons.map(r => `<li><i class="fa-solid fa-check"></i> ${r}</li>`).join('')
-            : `<li><i class="fa-solid fa-check"></i> High Attack xG Expected (> 2.4)</li>
-               <li><i class="fa-solid fa-check"></i> Close ELO Differential (< 50 pts)</li>`;
-
-        const homeOdds = match.odds ? match.odds.home.toFixed(2) : '2.14';
-        const drawOdds = match.odds ? match.odds.draw.toFixed(2) : '4.20';
-        const awayOdds = match.odds ? match.odds.away.toFixed(2) : '4.04';
+            : '<li>No watchability drivers recorded for this match.</li>';
 
         if (window.innerWidth < 768 && typeof window.showMobilePane === 'function') {
             window.showMobilePane('inspector');
@@ -947,24 +994,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         ${driversList}
                     </ul>
                 </div>
-
-                <div class="inspector-section">
-                    <h4><i class="fa-solid fa-chart-pie"></i> Implied Probabilities</h4>
-                    <div class="prob-bar">
-                        <div class="prob-seg seg-home" style="width: 42%;" title="Home Win: 42%">42%</div>
-                        <div class="prob-seg seg-draw" style="width: 28%;" title="Draw: 28%">28%</div>
-                        <div class="prob-seg seg-away" style="width: 30%;" title="Away Win: 30%">30%</div>
-                    </div>
-                </div>
-
-                <div class="inspector-section">
-                    <h4><i class="fa-solid fa-arrow-trend-up"></i> Live Bookmaker Odds</h4>
-                    <div class="odds-preview-box">
-                        <span>H: <strong>${homeOdds}</strong></span>
-                        <span>D: <strong>${drawOdds}</strong></span>
-                        <span>A: <strong>${awayOdds}</strong></span>
-                    </div>
-                </div>
+                ${inspectorOddsSections(match)}
             </div>
         `;
     }

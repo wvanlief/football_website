@@ -16,6 +16,8 @@ Using default canonical triage labels. See `docs/agents/triage-labels.md`.
 
 Single-context repository layout. See `docs/agents/domain.md`.
 
+Product principles and canonical product rules (fixture sets, upcoming, eligibility, tiers, empty states): `docs/product-principles.md`.
+
 ### European-cup stamping
 
 Stamp, unstamped leftovers, overlay insert-beside, feed hiding vs calendar. See `docs/agents/european-cup-stamping.md`.

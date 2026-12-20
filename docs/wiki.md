@@ -92,6 +92,7 @@ Since ClubElo uses distinct team spellings, ELO integration uses a fuzzy-matched
    
 2. **Review and approve**:
    Open `elo_name_review.json` and change the `"status"` of correct matches to `"approved"`. Correct any club name mismatches manually (e.g. mapping `"Nottingham Forest"` to `"Forest"`).
+   Add `"reviewed_by"` to every row you decide on, approved or left at `"needs_review"`. Re-running `review-elo-matches` keeps those rows as written, and a test fails on any approval below `0.85` without the marker or any ClubElo name approved for two teams.
    
 3. **Commit approved mappings**:
    ```bash

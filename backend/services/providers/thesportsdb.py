@@ -9,7 +9,11 @@ from urllib.parse import urlencode
 
 from sqlalchemy.orm import Session
 
-from backend.utils import fetch_json_with_retry
+from backend.utils import (
+    CACHE_TTL_REFERENCE_LISTS,
+    CACHE_TTL_SEASON_FIXTURES,
+    fetch_json_with_retry,
+)
 from backend.crud.mapping import (
     get_external_id_for_competition,
     link_competition_external_id,
@@ -234,13 +238,21 @@ class TheSportsDBProvider:
             return None
         return LEAGUE_ID_MAP.get(competition_name)
 
-    def call_api(self, endpoint: str, params: Optional[dict] = None) -> dict:
+    def call_api(
+        self,
+        endpoint: str,
+        params: Optional[dict] = None,
+        cache_ttl: float = CACHE_TTL_SEASON_FIXTURES,
+    ) -> dict:
+        # The v1 API puts the key in the URL path. backend.utils masks it in
+        # log lines and keeps URLs out of cache files.
         query = f"?{urlencode(params)}" if params else ""
         url = f"{BASE_URL}/{self.api_key}/{endpoint}{query}"
         return fetch_json_with_retry(
             url,
             headers={"User-Agent": "Mozilla/5.0"},
             provider=PROVIDER_NAME,
+            cache_ttl=cache_ttl,
         )
 
     def search_league_id(self, competition_name: str) -> Optional[str]:
@@ -252,7 +264,7 @@ class TheSportsDBProvider:
         try:
             alias_id: Optional[str] = None
             for endpoint, params in queries:
-                res = self.call_api(endpoint, params)
+                res = self.call_api(endpoint, params, cache_ttl=CACHE_TTL_REFERENCE_LISTS)
                 if not isinstance(res, dict):
                     continue
                 rows = res.get("countries") or res.get("leagues") or []
@@ -308,7 +320,11 @@ class TheSportsDBProvider:
 
         season_s = season_string(competition_name, season)
         try:
-            res = self.call_api("eventsseason.php", {"id": league_id, "s": season_s})
+            res = self.call_api(
+                "eventsseason.php",
+                {"id": league_id, "s": season_s},
+                cache_ttl=CACHE_TTL_SEASON_FIXTURES,
+            )
             if not isinstance(res, dict):
                 return []
             events = res.get("events") or []
@@ -333,7 +349,11 @@ class TheSportsDBProvider:
         if not league_id:
             return []
         try:
-            res = self.call_api("lookup_all_teams.php", {"id": league_id})
+            res = self.call_api(
+                "lookup_all_teams.php",
+                {"id": league_id},
+                cache_ttl=CACHE_TTL_REFERENCE_LISTS,
+            )
             if not isinstance(res, dict):
                 return []
             return res.get("teams") or []
