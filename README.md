@@ -67,6 +67,15 @@ python run.py
 ```
 Open your browser and navigate to **`http://localhost:8000`** to access the application.
 
+### 4. Running the Tests
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest -ra
+```
+Install [Node.js](https://nodejs.org) too: many frontend tests run `node` and skip without it. Tests that compare against the local `football_games.db` replica skip when that file is absent.
+
+**CI**: `.github/workflows/tests.yml` runs the same suite on every pull request and on every push to `main`, with Node and a throwaway Postgres for the tests that need `TEST_POSTGRES_URL`. A failing run only blocks a merge once the `tests` check is set as required in the branch protection of `main`; until then it is a warning.
+
 ---
 
 ## 💾 Database Migrations & Seeding
