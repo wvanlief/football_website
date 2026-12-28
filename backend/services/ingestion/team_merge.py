@@ -16,7 +16,13 @@ from backend.database import (
     TournamentTeam,
 )
 from backend.services.ingestion.normalizer import TEAM_NAME_ALIASES, NameNormalizer
-from backend.services.elo import elo_to_form, fetch_clubelo_ratings, fuzzy_match_team, record_elo_history
+from backend.services.elo import (
+    elo_to_form,
+    fetch_clubelo_ratings,
+    fuzzy_match_team,
+    live_ratings,
+    record_elo_history,
+)
 
 
 DRAW_ELO_FALLBACK = {
@@ -153,7 +159,7 @@ def apply_clubelo_to_canonical_clubs(
 ) -> list[str]:
     """Pull ClubElo for merged canonical clubs and write ratings + history."""
     names = canonical_names or sorted(set(CLUB_ALIASES.values()))
-    ratings = fetch_clubelo_ratings() if fetch_live else {}
+    ratings = live_ratings(fetch_clubelo_ratings()) if fetch_live else {}
     review_elos = _approved_review_elos()
     logs = []
     now = datetime.now(timezone.utc)
@@ -167,7 +173,11 @@ def apply_clubelo_to_canonical_clubs(
 
         elo = None
         source = None
-        if ratings:
+        approved_name = review_elos.get(team.name, (None, None))[0]
+        if approved_name in ratings:
+            elo = ratings[approved_name]
+            source = f"ClubElo '{approved_name}' (approved name)"
+        elif ratings:
             best, confidence = fuzzy_match_team(team.name, clubelo_names)
             if confidence < 0.85:
                 for alias, canonical in CLUB_ALIASES.items():

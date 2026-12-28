@@ -8,9 +8,11 @@ Furthermore, database seeding is a heavyweight operation that should run once to
 ## Decision
 We removed all automatic database seeding from the application startup lifecycle (`main.py` -> `lifespan`). Application startup now exclusively invokes `init_db()` (SQLAlchemy schema initialization).
 
+*Update, December 2026 (#224):* startup no longer creates the schema either. `predeploy.py` runs the Alembic migrations before the app starts, and startup only checks that the tables exist.
+
 All seeding operations are strictly manual and triggered via the protected `/api/admin/seed-all?confirm=true` endpoint or administrative CLI scripts.
 
 ## Consequences
 - Deployments and container restarts consume **0 external API calls**.
-- Database schema initialization remains idempotent.
+- Database schema initialization remains idempotent (now `predeploy.py`).
 - Seeding data into new environments requires an explicit administrative action.

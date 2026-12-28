@@ -60,12 +60,28 @@ Clone the repository and install the dependencies:
 pip install -r requirements.txt
 ```
 
-### 3. Running the Server
+### 3. Creating the Database
+Create the local SQLite database, or bring an existing one up to date:
+```bash
+python predeploy.py
+```
+The server does not create tables. It refuses to start on a database without them and prints this command.
+
+### 4. Running the Server
 Launch the development server by executing `run.py`:
 ```bash
 python run.py
 ```
 Open your browser and navigate to **`http://localhost:8000`** to access the application.
+
+### 5. Running the Tests
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest -ra
+```
+Install [Node.js](https://nodejs.org) too: many frontend tests run `node` and skip without it. Tests that compare against the local `football_games.db` replica skip when that file is absent.
+
+**CI**: `.github/workflows/tests.yml` runs the same suite on every pull request and on every push to `main`, with Node and a throwaway Postgres for the tests that need `TEST_POSTGRES_URL`. A failing run only blocks a merge once the `tests` check is set as required in the branch protection of `main`; until then it is a warning.
 
 ---
 
@@ -74,10 +90,11 @@ Open your browser and navigate to **`http://localhost:8000`** to access the appl
 The database layer utilizes SQLAlchemy and is compatible with both SQLite (local development) and PostgreSQL (production).
 
 ### 1. Migrations (Alembic)
-Apply the latest database migrations before running the application:
+Migrations are the only thing that changes the schema. Apply them before running the application, and again after pulling a change that adds one:
 ```bash
-python -m alembic upgrade head
+python predeploy.py
 ```
+This is the same script that runs before every deploy. It upgrades to the latest revision, and it also handles a database that Alembic does not track yet. See [docs/wiki.md](docs/wiki.md) for what it does in each case.
 
 ### 2. Seeding Local SQLite DB
 Populate your local SQLite database with initial tournaments, clubs, and schedules:

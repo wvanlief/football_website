@@ -34,10 +34,13 @@ from backend.services.ingestion import (
 from backend.services.ingestion.engine import seed_competition
 from backend.services.odds import update_odds_from_api
 from backend.services.elo import (
+    approved_clubelo_names,
     elo_to_form,
     fetch_clubelo_ratings,
     fetch_current_elo_ratings,
+    fuzzy_match_candidates,
     fuzzy_match_team,
+    live_ratings,
     record_elo_history,
 )
 from backend.services.standings import recalculate_standings
@@ -624,28 +627,37 @@ def fetch_and_seed_teams(
         print("Squad ingestion is not available without API-Football; seeding team crests only.")
 
     clubelo_ratings = fetch_clubelo_ratings() if team_type == "Club" else {}
-    clubelo_names = list(clubelo_ratings)
+    live_clubelo_ratings = live_ratings(clubelo_ratings)
+    approved_names = approved_clubelo_names()
 
     print(f"Seeding {len(teams_data)} teams...")
     for t_info in teams_data:
-        raw_name = t_info.get("shortName") or t_info.get("name", "")
-        clubelo_name, confidence = fuzzy_match_team(raw_name, clubelo_names)
-        matched_elo = (
-            clubelo_ratings.get(clubelo_name)
-            if clubelo_name and confidence >= 0.85
-            else None
-        )
         db_team = provider.resolve_team(
             db,
             t_info,
             team_type=team_type,
-            default_elo=matched_elo if matched_elo is not None else 1500,
             elo_source="manual",
         )
         if not db_team:
             continue
         db_team.team_type = team_type
-        if matched_elo is not None:
+
+        # An approved name beats a fuzzy match on the provider's short name:
+        # "Athletic" is Athletic Club here but a Brazilian club on ClubElo.
+        clubelo_name = approved_names.get(db_team.name)
+        if clubelo_name not in clubelo_ratings:
+            raw_name = t_info.get("shortName") or t_info.get("name", "")
+            country = NameNormalizer().get_country_code((t_info.get("area") or {}).get("name"))
+            clubelo_name, confidence = fuzzy_match_team(
+                raw_name, fuzzy_match_candidates(clubelo_ratings, country)
+            )
+            if confidence < 0.85:
+                clubelo_name = None
+        matched_elo = clubelo_ratings.get(clubelo_name)
+
+        # A last known rating only fills a gap: a stored rating is newer.
+        unrated = db_team.elo in (None, 1500)
+        if matched_elo is not None and (clubelo_name in live_clubelo_ratings or unrated):
             db_team.elo = matched_elo
             db_team.form_score = elo_to_form(matched_elo)
             db_team.elo_source = elo_source

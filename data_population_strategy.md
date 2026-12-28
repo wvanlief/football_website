@@ -14,7 +14,7 @@ We depend on four data sources. Managing their rate limits is critical to avoid 
 |---|---|---|---|---|
 | **API-Football** | `api-sports.io` | Teams, Rosters, Fixtures, Live Scores | **100 requests/day** (Free Tier) | **21 requests** per league (1 `teams` + 20 `players/squads` for squads) |
 | **The Odds API** | `api.the-odds-api.com` | Live Bookmaker Odds | **500 requests/month** (Free Tier) | **1 request** per competition per update window |
-| **ClubElo** | `api.clubelo.com` | Club ELO Ratings | No strict key limit (respect terms) | **1 request** fetches the entire global daily CSV (~3MB) |
+| **ClubElo** | `api.clubelo.com`, then `clubelo.com/Ranking` | Club ELO Ratings | Self-imposed: 2 calls/min, 20/day | **1 request** for the daily CSV, plus **1** for the ranking page (~1.2MB) when the CSV fails |
 | **EloRatings.net** | `eloratings.net` | National ELO Ratings | Public static TSV | **2 requests** fetch all national team ELOs |
 
 > [!WARNING]
