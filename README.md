@@ -74,7 +74,7 @@ python run.py
 ```
 Open your browser and navigate to **`http://localhost:8000`** to access the application.
 
-### 4. Running the Tests
+### 5. Running the Tests
 ```bash
 pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest -ra
