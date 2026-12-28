@@ -164,14 +164,15 @@ The background updates are managed by [updater.py](file:///c:/Users/user/Pycharm
 1. **Full Update** (`python -m backend.services.updater`):
    * Runs less frequently (e.g., hourly or twice daily).
    * Updates yesterday and today via one Football-Data.org matches query (`GET /v4/matches?dateFrom=&dateTo=`).
-   * Does not call API-Football (`v3.football.api-sports.io`).
+   * Other competitions use one API-Football call per date. Highlightly is asked once per date (all pages, up to 3 x 100 matches) for those API-Football lacks.
    * Fetches latest betting odds using The Odds API.
    * Synchronizes team ELO ratings.
 2. **Live Score Update** (`python -m backend.services.updater --live`):
    * Runs frequently (e.g., every 2 minutes) during active match windows.
    * **Active Match-Window Gating**: Scans the database for fixtures scheduled to start in the next 15 minutes or that started within the last 3 hours. If none are found, it exits immediately without making external API requests.
    * Updates scores and match statuses in real-time.
-   * Domestic leagues pull live scores from **Football-Data.org** (`/v4/matches`).
+   * Asks **Highlightly** once per distinct UTC kickoff date, for all competitions together. Rows are matched on league name, country, team names and kickoff.
+   * One **API-Football** `live=all` call covers competitions Highlightly has no row for, and all of them when the request fails or a page is missing.
    * If a match concludes, it calculates the ELO change, logs ELO history, and updates team streaks and forms.
 
 ### 4.2 Credentials Configuration

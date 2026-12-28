@@ -37,6 +37,7 @@ from backend.services.providers.highlightly import (
     PAGE_LIMIT as HIGHLIGHTLY_PAGE_LIMIT,
     HighlightlyProvider,
     get_highlightly_api_key,
+    is_foreign_league,
     live_score_fields as highlightly_live_fields,
     season_query_names,
 )
@@ -255,21 +256,31 @@ def _find_window_fixture(candidates, competition_id: int, home_name: str, away_n
     return None
 
 
-def _highlightly_row_for_competition(league_name: str, competition: Competition) -> bool:
-    if not league_name:
-        return True
-    canonical = _HIGHLIGHTLY_LEAGUE_NAMES.get(league_name, league_name)
-    query_name = _HIGHLIGHTLY_QUERY_NAMES.get(competition.name, competition.name)
-    return canonical == competition.name or league_name in {competition.name, query_name}
+def _highlightly_row_for_competition(fields: dict, competition: Competition, foreign: set[str]) -> bool:
+    """Match on league name and country. Same-name leagues of another country are noted in ``foreign``."""
+    league_name = fields["league_name"]
+    if _HIGHLIGHTLY_LEAGUE_NAMES.get(league_name, league_name) != competition.name:
+        return False
+    if is_foreign_league(competition.name, fields["country"]):
+        foreign.add(f"{league_name} ({fields['country'][0]})")
+        return False
+    return True
+
+
+def _print_foreign_leagues(foreign: set[str]) -> None:
+    if foreign:
+        print(f"Highlightly: ignored same-name leagues of other countries: {', '.join(sorted(foreign))}.")
 
 
 def _missed_competition_for_football_api(fields: dict, missed: list[Competition]) -> Competition | None:
     league_id = fields.get("league_id")
     league_name = fields.get("league_name") or ""
     for competition in missed:
-        if league_id is not None and competition.api_league_id == league_id:
-            return competition
-        if league_name and league_name == competition.name:
+        if league_id is not None and competition.api_league_id is not None:
+            # The id settles it: other countries also have a "Premier League".
+            if competition.api_league_id == league_id:
+                return competition
+        elif league_name and league_name == competition.name:
             return competition
     return None
 
@@ -307,13 +318,15 @@ def _patch_cached_scores(patches: list[dict]) -> None:
 
 def sync_global_live_scores(db: Session) -> tuple:
     """
-    Poll Highlightly for each competition's distinct UTC kickoff dates.
+    Poll Highlightly once per distinct UTC kickoff date, for all competitions together.
 
     One API-Football ``GET /fixtures?live=all`` runs only for competitions
-    Highlightly missed (error, empty, or quota). Writes status, home_score,
-    and away_score. A blank api_id may take an hl_ or fa_ stamp. Does not
-    replace an fd_ stamp, create teams or fixtures, settle the match, or
-    fall through to Football-Data.org. Returns (updated_count, finished_count).
+    Highlightly missed: no row on one of their dates, or that date failed
+    (error or quota) or has a page missing. It fills in matches Highlightly
+    gave no score for. Writes status, home_score, and away_score. A blank
+    api_id may take an hl_ or fa_ stamp. Does not replace an fd_ stamp, create
+    teams or fixtures, settle the match, or fall through to Football-Data.org.
+    Returns (updated_count, finished_count).
     """
     window = fixtures_in_match_window(db)
     competitions = _competitions_in_window(window)
@@ -321,12 +334,14 @@ def sync_global_live_scores(db: Session) -> tuple:
         return 0, 0
 
     highlightly = HighlightlyProvider()
+    days: dict[str, tuple[list[dict], bool]] = {}
+    foreign: set[str] = set()
     missed: list[Competition] = []
+    scored: set[int] = set()  # API-Football must not overwrite these with an older state.
     updated = finished = 0
     patches: list[dict] = []
 
     for competition in competitions:
-        league_name = _HIGHLIGHTLY_QUERY_NAMES.get(competition.name, competition.name)
         dates = sorted({
             _as_utc(fixture.date_utc).date().isoformat()
             for fixture in window
@@ -337,21 +352,26 @@ def sync_global_live_scores(db: Session) -> tuple:
         rows = []
         date_missed = False
         for date in dates:
-            try:
-                date_rows = highlightly.fetch_matches_by_date(date, league_name=league_name)
-            except Exception as exc:
-                print(f"Highlightly live poll failed for {competition.name} on {date}: {exc}")
-                date_rows = []
-            if not date_rows:
+            if date not in days:
+                try:
+                    items = highlightly.fetch_matches_by_date(date)
+                    incomplete = highlightly.last_request_incomplete
+                except Exception as exc:
+                    print(f"Highlightly live poll failed on {date}: {exc}")
+                    items, incomplete = [], True
+                day_rows = [fields for item in items if (fields := highlightly_live_fields(item))]
+                days[date] = (day_rows, incomplete)
+            day_rows, incomplete = days[date]
+            date_rows = [
+                fields for fields in day_rows
+                if _highlightly_row_for_competition(fields, competition, foreign)
+            ]
+            if incomplete or not date_rows:
                 date_missed = True
-            else:
-                rows.extend(date_rows)
+            rows.extend(date_rows)
         if date_missed:
             missed.append(competition)
-        for item in rows:
-            fields = highlightly_live_fields(item)
-            if not fields or not _highlightly_row_for_competition(fields["league_name"], competition):
-                continue
+        for fields in rows:
             fixture = _find_window_fixture(
                 window,
                 competition.id,
@@ -361,8 +381,11 @@ def sync_global_live_scores(db: Session) -> tuple:
             )
             if fixture is None:
                 continue
+            if fields["status"] != "Scheduled":
+                scored.add(fixture.id)
             outcome = _apply_live_fields(fixture, fields, "hl_")
             updated, finished = _record_live_write(outcome, fixture, patches, updated, finished)
+    _print_foreign_leagues(foreign)
 
     if missed:
         print(
@@ -386,7 +409,7 @@ def sync_global_live_scores(db: Session) -> tuple:
                     fields["away_name"],
                     fields["date_utc"],
                 )
-                if fixture is None:
+                if fixture is None or fixture.id in scored:
                     continue
                 outcome = _apply_live_fields(fixture, fields, "fa_")
                 updated, finished = _record_live_write(outcome, fixture, patches, updated, finished)
@@ -447,21 +470,41 @@ def _apply_football_api_date(db: Session, provider: FootballApiProvider, fixture
     return _upsert_payloads(db, grouped)
 
 
-def _apply_highlightly_date(db: Session, provider: HighlightlyProvider, matches: list[dict]) -> tuple[int, int]:
+def _apply_highlightly_date(
+    db: Session, provider: HighlightlyProvider, match_date: str, competitions: list[Competition]
+) -> tuple[int, int]:
+    """Fetch a whole day once and apply only the rows of ``competitions``.
+
+    The other rows belong to competitions that are already covered or not ours.
+    When a page is missing, a competition without a row is asked for by name.
+    """
+    foreign: set[str] = set()
+
+    def rows_of(competition, matches):
+        return [
+            item for item in matches
+            if (fields := highlightly_live_fields(item))
+            and _highlightly_row_for_competition(fields, competition, foreign)
+        ]
+
+    matches = provider.fetch_matches_by_date(match_date)
+    incomplete = provider.last_request_incomplete
     grouped: dict = {}
-    for item in matches:
-        league = item.get("league")
-        raw_name = league.get("name") if isinstance(league, dict) else league
-        name = _HIGHLIGHTLY_LEAGUE_NAMES.get(raw_name or "", raw_name)
-        competition = db.query(Competition).filter(Competition.name == name).first() if name else None
+    for competition in competitions:
         tournament = _active_tournament_for_competition(db, competition)
         if tournament is None:
             continue
-        payload = provider.normalize_fixture_payload(
-            db, item, tournament.id, competition.type or "Cup"
-        )
-        if payload:
-            grouped.setdefault(tournament, []).append(payload)
+        rows = rows_of(competition, matches)
+        if incomplete and not rows:
+            name = _HIGHLIGHTLY_QUERY_NAMES.get(competition.name, competition.name)
+            rows = rows_of(competition, provider.fetch_matches_by_date(match_date, league_name=name))
+        for item in rows:
+            payload = provider.normalize_fixture_payload(
+                db, item, tournament.id, competition.type or "Cup"
+            )
+            if payload:
+                grouped.setdefault(tournament, []).append(payload)
+    _print_foreign_leagues(foreign)
     return _upsert_payloads(db, grouped)
 
 
@@ -484,10 +527,12 @@ def sync_non_fd_date_overlay(db: Session, dates: list[str]) -> tuple[int, int]:
     """Insert or update cups that Football-Data.org does not own.
 
     Typical daily cost is 2 Football-API ``GET /fixtures?date=`` calls
-    (yesterday and today). Highlightly date pages run only when a Football-API
-    date request fails or returns an empty list, or lacks an active competition.
-    Highlightly requests wait for its minute quota, so every competition is
-    reached, and skip leagues with nothing left to settle that day.
+    (yesterday and today). Highlightly runs only when a Football-API date
+    request fails or returns an empty list, or lacks an active competition:
+    one query for the whole date, applied to the lacking competitions only.
+    If a page of it is missing, those without a row are asked for by name.
+    Highlightly requests wait for its minute quota, and none is made when only
+    leagues with nothing left to settle that day are lacking.
     Big 5 and UCL stay on Football-Data.org.
     """
     football_api = FootballApiProvider()
@@ -516,16 +561,14 @@ def sync_non_fd_date_overlay(db: Session, dates: list[str]) -> tuple[int, int]:
             )
             day_created = day_updated = 0
             fallback_tournaments = active_tournaments
-        rows = []
-        for tournament in fallback_tournaments:
-            if _league_day_needs_no_call(db, tournament, match_date):
-                continue
-            name = tournament.competition.name
-            rows.extend(highlightly.fetch_matches_by_date(
-                match_date, league_name=_HIGHLIGHTLY_QUERY_NAMES.get(name, name)
-            ))
-        if rows:
-            hl_created, hl_updated = _apply_highlightly_date(db, highlightly, rows)
+        needed = {
+            tournament.competition_id: tournament.competition for tournament in fallback_tournaments
+            if not _league_day_needs_no_call(db, tournament, match_date)
+        }
+        if needed:
+            hl_created, hl_updated = _apply_highlightly_date(
+                db, highlightly, match_date, list(needed.values())
+            )
             day_created += hl_created
             day_updated += hl_updated
         created += day_created
@@ -592,12 +635,13 @@ def _retry_overdue_highlightly(
         spent = min(len(dates), budget)
 
     overdue_ids = {fixture.id for fixture in overdue}
+    foreign: set[str] = set()
     normalizer = NameNormalizer()
     for item in rows:
         fields = highlightly_live_fields(item)
         if not fields or fields["status"] != "Finished":
             continue
-        if not _highlightly_row_for_competition(fields["league_name"], competition):
+        if fields["league_name"] and not _highlightly_row_for_competition(fields, competition, foreign):
             continue
         fixture = match_fixture(
             fixtures, [fields["home_name"]], [fields["away_name"]], fields["date_utc"], normalizer
@@ -606,6 +650,7 @@ def _retry_overdue_highlightly(
             continue
         _stamp_blank_api_id(fixture, _provider_stamp("hl_", fields["match_id"]))
         finish_fixture(fixture, fields["home_score"], fields["away_score"], db, update_standings=False)
+    _print_foreign_leagues(foreign)
     return spent
 
 
