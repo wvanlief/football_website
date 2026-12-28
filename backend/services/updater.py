@@ -33,8 +33,17 @@ from backend.services.providers.football_data import (
     get_football_data_org_key,
 )
 from backend.services.providers.football_api import FootballApiProvider, live_score_fields as football_api_live_fields
-from backend.services.providers.highlightly import HighlightlyProvider, live_score_fields as highlightly_live_fields
+from backend.services.providers.highlightly import (
+    PAGE_LIMIT as HIGHLIGHTLY_PAGE_LIMIT,
+    HighlightlyProvider,
+    get_highlightly_api_key,
+    live_score_fields as highlightly_live_fields,
+    season_query_names,
+)
+from backend.services.ingestion.club_matching import match_fixture
 from backend.services.ingestion.fixture_upserter import FixtureUpserter
+from backend.services.lifecycle import finish_fixture
+from backend.services.rate_limiter import rate_limiter
 from backend.crud.mapping import get_competition_by_external_id
 from backend.utils import fetch_json_with_retry, fetch_url_with_retry, fetch_json
 
@@ -456,16 +465,33 @@ def _apply_highlightly_date(db: Session, provider: HighlightlyProvider, matches:
     return _upsert_payloads(db, grouped)
 
 
+def _league_day_needs_no_call(db: Session, tournament: Tournament, match_date: str) -> bool:
+    """A seeded league with nothing unfinished that day. Cups still add rounds, so they are always asked."""
+    if tournament.competition.format_engine != "league":
+        return False
+    fixtures = db.query(Fixture.date_utc, Fixture.status).filter(
+        Fixture.tournament_id == tournament.id
+    ).all()
+    return bool(fixtures) and not any(
+        kickoff is not None
+        and _as_utc(kickoff).date().isoformat() == match_date
+        and status != "Finished"
+        for kickoff, status in fixtures
+    )
+
+
 def sync_non_fd_date_overlay(db: Session, dates: list[str]) -> tuple[int, int]:
     """Insert or update cups that Football-Data.org does not own.
 
     Typical daily cost is 2 Football-API ``GET /fixtures?date=`` calls
     (yesterday and today). Highlightly date pages run only when a Football-API
     date request fails or returns an empty list, or lacks an active competition.
+    Highlightly requests wait for its minute quota, so every competition is
+    reached, and skip leagues with nothing left to settle that day.
     Big 5 and UCL stay on Football-Data.org.
     """
     football_api = FootballApiProvider()
-    highlightly = HighlightlyProvider()
+    highlightly = HighlightlyProvider(wait_for_quota=True)
     created = updated = 0
     for match_date in dates:
         fixtures, failed = football_api.fetch_fixtures_by_date(match_date)
@@ -492,6 +518,8 @@ def sync_non_fd_date_overlay(db: Session, dates: list[str]) -> tuple[int, int]:
             fallback_tournaments = active_tournaments
         rows = []
         for tournament in fallback_tournaments:
+            if _league_day_needs_no_call(db, tournament, match_date):
+                continue
             name = tournament.competition.name
             rows.extend(highlightly.fetch_matches_by_date(
                 match_date, league_name=_HIGHLIGHTLY_QUERY_NAMES.get(name, name)
@@ -506,6 +534,133 @@ def sync_non_fd_date_overlay(db: Session, dates: list[str]) -> tuple[int, int]:
     return created, updated
 
 
+# A match is overdue when it is still unfinished this long after kickoff.
+OVERDUE_AFTER = timedelta(hours=6)
+# Highlightly allows 100 requests a day, shared with the daily overlay and live polling.
+OVERDUE_HIGHLIGHTLY_CALLS = 20
+
+
+def _overdue_fixtures(db: Session, now: datetime) -> list[Fixture]:
+    cutoff = (now - OVERDUE_AFTER).astimezone(timezone.utc).replace(tzinfo=None)
+    return db.query(Fixture).join(Tournament, Fixture.tournament_id == Tournament.id).filter(
+        Tournament.status == "Active",
+        Fixture.status.in_(("Scheduled", "Live")),
+        Fixture.date_utc < cutoff,
+    ).all()
+
+
+def _season_year(tournament: Tournament) -> int | None:
+    try:
+        return int(tournament.season_name.split("/")[0])
+    except (AttributeError, ValueError):
+        return None
+
+
+def _retry_overdue_football_data(db: Session, tournament: Tournament, overdue: list[Fixture]) -> None:
+    """One season request covers every overdue match of the competition."""
+    season = _season_year(tournament)
+    if season is None or not rate_limiter.wait_for_slot("football_data_org"):
+        return
+    matches = FootballDataProvider().fetch_fixtures(tournament.competition.name, season, use_cache=False)
+    apply_matches_to_existing_fixtures(
+        db, matches, tournament_id=tournament.id,
+        only_fixture_ids={fixture.id for fixture in overdue},
+    )
+
+
+def _retry_overdue_highlightly(
+    db: Session, provider: HighlightlyProvider, tournament: Tournament, overdue: list[Fixture], budget: int
+) -> int:
+    """Settle overdue rows from date pages or a season dump, whichever costs less. Returns calls spent.
+
+    Never creates teams or fixtures.
+    """
+    competition = tournament.competition
+    season = _season_year(tournament)
+    fixtures = db.query(Fixture).filter(Fixture.tournament_id == tournament.id).all()
+    dates = sorted({_as_utc(fixture.date_utc).date().isoformat() for fixture in overdue}, reverse=True)
+    season_cost = -(-len(fixtures) // HIGHLIGHTLY_PAGE_LIMIT) + len(season_query_names(competition.name)) - 1
+
+    if season is not None and season_cost < len(dates) and season_cost <= budget:
+        rows = provider.fetch_fixtures(competition.name, season)
+        spent = season_cost
+    else:
+        league_name = _HIGHLIGHTLY_QUERY_NAMES.get(competition.name, competition.name)
+        rows = []
+        for date in dates[:budget]:
+            rows.extend(provider.fetch_matches_by_date(date, league_name=league_name))
+        spent = min(len(dates), budget)
+
+    overdue_ids = {fixture.id for fixture in overdue}
+    normalizer = NameNormalizer()
+    for item in rows:
+        fields = highlightly_live_fields(item)
+        if not fields or fields["status"] != "Finished":
+            continue
+        if not _highlightly_row_for_competition(fields["league_name"], competition):
+            continue
+        fixture = match_fixture(
+            fixtures, [fields["home_name"]], [fields["away_name"]], fields["date_utc"], normalizer
+        )
+        if fixture is None or fixture.id not in overdue_ids:
+            continue
+        _stamp_blank_api_id(fixture, _provider_stamp("hl_", fields["match_id"]))
+        finish_fixture(fixture, fields["home_score"], fields["away_score"], db, update_standings=False)
+    return spent
+
+
+def retry_overdue_results(db: Session, now: datetime | None = None) -> dict:
+    """Ask again for matches that should be over but have no result.
+
+    The daily sync only covers yesterday and today, so a result it misses would
+    otherwise stay missing. Football-Data.org competitions cost one season
+    request each. The rest share ``OVERDUE_HIGHLIGHTLY_CALLS`` a day; the
+    starting competition moves daily so an unresolvable match cannot block the
+    others. Only overdue rows are written.
+    """
+    now = now or datetime.now(timezone.utc)
+    by_tournament: dict[int, list[Fixture]] = {}
+    for fixture in _overdue_fixtures(db, now):
+        by_tournament.setdefault(fixture.tournament_id, []).append(fixture)
+    overdue_ids = [fixture.id for fixtures in by_tournament.values() for fixture in fixtures]
+    if not overdue_ids:
+        return {"overdue": 0, "recovered": 0}
+
+    tournaments = db.query(Tournament).filter(Tournament.id.in_(by_tournament)).order_by(Tournament.id).all()
+    tournaments = [tournament for tournament in tournaments if tournament.competition]
+    fd_tournaments = [t for t in tournaments if t.competition.name in COMPETITION_CODE_MAP]
+    others = [t for t in tournaments if t.competition.name not in COMPETITION_CODE_MAP]
+
+    if get_football_data_org_key():
+        for tournament in fd_tournaments:
+            try:
+                _retry_overdue_football_data(db, tournament, by_tournament[tournament.id])
+                db.commit()
+            except Exception as exc:
+                db.rollback()
+                print(f"Warning: overdue retry failed for tournament {tournament.id}: {exc}")
+
+    if others and get_highlightly_api_key():
+        start = now.toordinal() * OVERDUE_HIGHLIGHTLY_CALLS % len(others)
+        provider = HighlightlyProvider(wait_for_quota=True)
+        budget = OVERDUE_HIGHLIGHTLY_CALLS
+        for tournament in others[start:] + others[:start]:
+            if budget <= 0 or not rate_limiter.wait_for_slot("highlightly"):
+                break
+            try:
+                budget -= _retry_overdue_highlightly(
+                    db, provider, tournament, by_tournament[tournament.id], budget
+                )
+                db.commit()
+            except Exception as exc:
+                db.rollback()
+                print(f"Warning: overdue retry failed for tournament {tournament.id}: {exc}")
+
+    recovered = db.query(Fixture).filter(Fixture.id.in_(overdue_ids), Fixture.status == "Finished").count()
+    print(f"Overdue results: {len(overdue_ids)} overdue, {recovered} recovered.")
+    return {"overdue": len(overdue_ids), "recovered": recovered}
+
+
 def update_results_and_odds(db: Session) -> dict:
     """
     Main daily update task.
@@ -515,6 +670,7 @@ def update_results_and_odds(db: Session) -> dict:
     cups. Highlightly fills active competitions missing from each date's
     Football-API response and handles failed or empty responses.
     The live score poll is separate and does not rebuild this feed.
+    Matches that are still unfinished after their date are then requested again.
     Rebuilds the fixtures feed cache after the overlay.
     """
     yesterday_str, today_str = _yesterday_and_today()
@@ -540,6 +696,13 @@ def update_results_and_odds(db: Session) -> dict:
             c, u = adapter.sync_results(db, tourney)
             fixtures_created += c
             fixtures_updated_results += u
+
+    try:
+        overdue = retry_overdue_results(db)
+    except Exception as exc:
+        db.rollback()
+        print(f"Warning: overdue results retry failed: {exc}")
+        overdue = None
 
     tournaments = db.query(Tournament).filter(Tournament.status == "Active").all()
     if not tournaments:
@@ -582,6 +745,7 @@ def update_results_and_odds(db: Session) -> dict:
         "status": "success",
         "fixtures_created": fixtures_created,
         "fixtures_updated_results": fixtures_updated_results,
+        "overdue_results": overdue,
         "simulation": simulation_status
     }
 

@@ -1,5 +1,5 @@
 import os
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,7 @@ from backend.utils import (
     fetch_json_with_retry,
 )
 from backend.services.ingestion import NameNormalizer
+from backend.services.ingestion.club_matching import infer_fixture_from_one_club, match_club
 from backend.services.ingestion.team_resolver import TeamResolver
 from backend.crud.mapping import (
     get_team_by_external_id,
@@ -308,27 +309,35 @@ def _parse_match_dt(item: dict) -> Optional[datetime]:
         return None
 
 
-def _find_team_for_sync(db: Session, raw: dict, teams: List[Team], normalizer: NameNormalizer) -> Optional[Team]:
+def _match_team_for_sync(
+    db: Session, raw: dict, teams: List[Team], normalizer: NameNormalizer
+) -> Tuple[Optional[Team], bool]:
+    """Return ``(team, certain)`` from ``teams``.
+
+    A stored mapping counts only when it points at one of ``teams``: it can
+    point at a duplicate club row that has no fixtures in this tournament.
+    """
     ext_id = raw.get("id")
     if ext_id is not None:
         mapped = get_team_by_external_id(db, PROVIDER_NAME, str(ext_id))
-        if mapped:
-            return mapped
-    names = [raw.get("name"), raw.get("shortName")]
-    for name in names:
-        if not name:
-            continue
-        norm = normalizer.normalize(name)
-        for team in teams:
-            if team.name == norm:
-                return team
-    for name in names:
-        if not name:
-            continue
-        for team in teams:
-            if normalizer.match_names(team.name, name):
-                return team
-    return None
+        if mapped and any(team.id == mapped.id for team in teams):
+            return mapped, True
+    return match_club([raw.get("name"), raw.get("shortName")], teams, normalizer)
+
+
+def _find_team_for_sync(db: Session, raw: dict, teams: List[Team], normalizer: NameNormalizer) -> Optional[Team]:
+    return _match_team_for_sync(db, raw, teams, normalizer)[0]
+
+
+def _teams_in_tournament(db: Session, tournament_id: Optional[int]) -> List[Team]:
+    """Clubs with a fixture in the tournament, or every team when it is unknown."""
+    if tournament_id is None:
+        return db.query(Team).all()
+    pairs = db.query(Fixture.home_team_id, Fixture.away_team_id).filter(
+        Fixture.tournament_id == tournament_id
+    ).all()
+    ids = {team_id for pair in pairs for team_id in pair if team_id is not None}
+    return db.query(Team).filter(Team.id.in_(ids)).all()
 
 
 def _incoming_competition_code(item: dict) -> Optional[str]:
@@ -368,6 +377,7 @@ def find_fixture_for_match(
 
     Match by provider id, then the only home/away row in that competition
     (stamp and kickoff may differ), then a ±12-hour window when several legs exist.
+    When only one club is recognised, its fixture at that kickoff is used.
     """
     query = db.query(Fixture)
     if tournament_id is not None:
@@ -390,16 +400,11 @@ def find_fixture_for_match(
             if incoming_code and expected_code == incoming_code:
                 return candidate
 
-    home_team = _find_team_for_sync(db, item.get("homeTeam") or {}, teams, normalizer)
-    away_team = _find_team_for_sync(db, item.get("awayTeam") or {}, teams, normalizer)
-    if not home_team or not away_team:
-        return None
-
+    home = _match_team_for_sync(db, item.get("homeTeam") or {}, teams, normalizer)
+    away = _match_team_for_sync(db, item.get("awayTeam") or {}, teams, normalizer)
+    home_team, away_team = home[0], away[0]
     match_dt = _parse_match_dt(item)
-    candidates_q = query.filter(
-        Fixture.home_team_id == home_team.id,
-        Fixture.away_team_id == away_team.id,
-    )
+
     incoming_code = _incoming_competition_code(item)
 
     def _competition_ok(cand: Fixture) -> bool:
@@ -410,7 +415,22 @@ def find_fixture_for_match(
             return True
         return incoming_code is not None and expected_code == incoming_code
 
+    def _inferred() -> Optional[Fixture]:
+        if tournament_id is None:
+            return None
+        found = infer_fixture_from_one_club(query.all(), home, away, match_dt)
+        return found if found and _competition_ok(found) else None
+
+    if not home_team or not away_team:
+        return _inferred()
+
+    candidates_q = query.filter(
+        Fixture.home_team_id == home_team.id,
+        Fixture.away_team_id == away_team.id,
+    )
     pairing = [cand for cand in candidates_q.all() if _competition_ok(cand)]
+    if not pairing:
+        return _inferred()
 
     # One home/away row in this competition is that fixture, including when a
     # provider reissued the match id or another source already stamped the row.
@@ -447,22 +467,26 @@ def apply_matches_to_existing_fixtures(
     db: Session,
     matches: List[dict],
     tournament_id: Optional[int] = None,
+    only_fixture_ids: Optional[Set[int]] = None,
 ) -> Tuple[int, int]:
     """Write date, scores, and statuses from Football-Data.org matches onto existing fixtures.
 
+    ``only_fixture_ids`` limits the write to those rows.
     Returns ``(non_finished_updates, finished_count)``. Never creates fixture rows.
     """
     if not matches:
         return 0, 0
 
     normalizer = NameNormalizer()
-    teams = db.query(Team).all()
+    teams = _teams_in_tournament(db, tournament_id)
     updated = 0
     finished = 0
 
     for item in matches:
         fixture = find_fixture_for_match(db, item, teams, normalizer, tournament_id=tournament_id)
         if not fixture:
+            continue
+        if only_fixture_ids is not None and fixture.id not in only_fixture_ids:
             continue
 
         new_status = match_status(item.get("status"))

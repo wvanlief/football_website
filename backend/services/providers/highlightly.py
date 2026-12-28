@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.utils import fetch_json_with_retry
 from backend.services.ingestion.team_resolver import TeamResolver
+from backend.services.rate_limiter import rate_limiter
 
 PROVIDER_NAME = "highlightly"
 BASE_URL = "https://soccer.highlightly.net"
@@ -131,8 +132,11 @@ def live_score_fields(item: dict) -> Optional[dict]:
 class HighlightlyProvider:
     """Season dump for seeding, and a date query for the daily updater."""
 
-    def __init__(self, api_key: Optional[str] = None, team_resolver: Optional[TeamResolver] = None):
+    def __init__(self, api_key: Optional[str] = None, team_resolver: Optional[TeamResolver] = None,
+                 wait_for_quota: bool = False):
         self.api_key = api_key if api_key is not None else get_highlightly_api_key()
+        # Background jobs wait out the minute quota instead of dropping the request.
+        self.wait_for_quota = wait_for_quota
         self.team_resolver = team_resolver or TeamResolver()
 
     def fetch_fixtures(self, competition_name: str, season: int, league_id: Optional[int] = None) -> list[dict]:
@@ -193,6 +197,8 @@ class HighlightlyProvider:
 
     def _request_page(self, params: dict, label: str) -> tuple[list[dict], Optional[int], bool]:
         url = f"{BASE_URL}/matches?{urlencode(params)}"
+        if self.wait_for_quota:
+            rate_limiter.wait_for_slot("highlightly")
         try:
             payload = fetch_json_with_retry(
                 url,
