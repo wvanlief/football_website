@@ -60,6 +60,24 @@ class APIRateLimiter:
             self.day_history[provider].append(now)
             return True
 
+    def wait_for_slot(self, provider: str) -> bool:
+        """Sleep until the minute quota has room. Background jobs only.
+
+        Returns False at once when the daily quota is spent. Does not reserve
+        the call: the caller's request still goes through ``try_call``.
+        """
+        limits = self.LIMITS.get(provider, {"per_min": 1, "per_day": 50})
+        while True:
+            with self._lock:
+                now = time.time()
+                if sum(t > now - 86400 for t in self.day_history[provider]) >= limits["per_day"]:
+                    return False
+                recent = sorted(t for t in self.min_history[provider] if t > now - 60)
+                if len(recent) < limits["per_min"]:
+                    return True
+                delay = recent[-limits["per_min"]] + 60 - now
+            time.sleep(delay + 0.05)
+
     def reset(self):
         """Clears call history (useful for testing)."""
         with self._lock:

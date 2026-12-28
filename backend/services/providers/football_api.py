@@ -11,7 +11,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from backend.utils import fetch_json_with_retry
+from backend.utils import fetch_json_with_retry, redact_secrets
 from backend.services.ingestion.team_resolver import TeamResolver
 
 PROVIDER_NAME = "football_api"
@@ -158,7 +158,7 @@ class FootballApiProvider:
         """One ``GET /fixtures?date=`` call.
 
         Returns ``(fixtures, failed)``. ``failed`` is true on HTTP 4xx or transport
-        errors. An empty 200 is ``([], False)``.
+        errors, and on a 200 whose body reports errors. An empty 200 is ``([], False)``.
         """
         if not self.api_key:
             return [], False
@@ -174,6 +174,10 @@ class FootballApiProvider:
             print(f"Football-API date error for {match_date}: {exc}")
             return [], True
         if not isinstance(payload, dict):
+            return [], True
+        # A refused request (plan, quota, key) is HTTP 200 with an errors body.
+        if payload.get("errors"):
+            print(f"Football-API refused date {match_date}: {redact_secrets(payload['errors'])}")
             return [], True
         response = payload.get("response") or []
         if not isinstance(response, list):
