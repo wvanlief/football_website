@@ -121,8 +121,9 @@ def test_update_results_and_odds(db_session):
     assert t1.elo == 2018
     assert t2.elo == 1882
     
-    # Assert streaks updated correctly
-    assert t1.win_streak == 2
+    # Streaks come from results: Spain's stored win_streak=1 has no result
+    # behind it, and this win is Spain's only finished match.
+    assert t1.win_streak == 1
     assert t2.loss_streak == 1
     
     # Assert new knockout fixture created

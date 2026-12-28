@@ -1,6 +1,9 @@
+import re
 from pathlib import Path
 
 CSS_DIR = Path("frontend/css")
+FRONTEND_DIR = Path("frontend")
+PINNED_ASSET = re.compile(r'(?:href|src)="((/(?:css|js)/[^"?]+)\?v=[^"]+)"')
 PAGES = {
     "frontend/index.html": ["base.css", "cards.css", "hero.css"],
     "frontend/recommended.html": ["base.css", "cards.css"],
@@ -42,6 +45,17 @@ def test_important_count_is_limited_to_matrix_overrides():
     assert standings.count("!important") == 4
 
 
+def test_matrix_cell_padding_needs_no_important_override():
+    # renderMatrixView used to set inline padding on every matrix cell, so
+    # standings.css needed `padding: 0.15rem !important` to beat it (#214).
+    group_js = Path("frontend/js/group.js").read_text(encoding="utf-8")
+    render_matrix = group_js[group_js.index("function renderMatrixView"):group_js.index("function createMatchCard")]
+    assert ".style.padding" not in render_matrix
+    standings = (CSS_DIR / "standings.css").read_text(encoding="utf-8")
+    assert "padding: 0.15rem;" in standings
+    assert "padding: 0.15rem !important" not in standings
+
+
 def test_css_modules_are_served(client):
     for name in MODULE_FILES:
         response = client.get(f"/css/{name}")
@@ -50,17 +64,31 @@ def test_css_modules_are_served(client):
 
     home = client.get("/")
     assert home.status_code == 200
-    assert "base.css?v=1.1.2" in home.text
-    assert "hero.css?v=1.1.0" in home.text
+    assert "/css/base.css?v=" in home.text
+    assert "/css/hero.css?v=" in home.text
     assert "standings.css" not in home.text
     assert "bracket.css" not in home.text
 
     group = client.get("/group/A")
     assert group.status_code == 200
-    assert "standings.css?v=1.1.0" in group.text
+    assert "/css/standings.css?v=" in group.text
     assert "hero.css" not in group.text
 
     bracket = client.get("/bracket")
     assert bracket.status_code == 200
-    assert "bracket.css?v=1.1.0" in bracket.text
+    assert "/css/bracket.css?v=" in bracket.text
     assert "hero.css" not in bracket.text
+
+
+def test_pinned_asset_urls_serve_the_file_the_page_references(client):
+    # Read each ?v= cache-buster from the page instead of hard-coding it, so a
+    # version bump in the HTML does not break this test (#214).
+    for route in ("/", "/group/A", "/bracket"):
+        page = client.get(route)
+        assert page.status_code == 200, route
+        pins = {path: url for url, path in PINNED_ASSET.findall(page.text)}
+        assert "/css/base.css" in pins, route
+        for path, url in pins.items():
+            served = client.get(url)
+            assert served.status_code == 200, url
+            assert served.content == (FRONTEND_DIR / path.lstrip("/")).read_bytes(), url

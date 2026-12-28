@@ -27,6 +27,24 @@ from sqlalchemy.orm import Session
 from backend.database import get_db
 from backend.services.feed_builder import load_precalculated_feed_cache, build_fixtures_feed_cache
 
+# Provider text inside the island must not end or reshape the <script> element
+# ("</script>", "<!--<script>") or act as a JavaScript line terminator. These
+# characters only occur inside JSON strings, so a \uXXXX escape parses back to
+# the same value.
+_SCRIPT_ISLAND_ESCAPES = str.maketrans({
+    "<": "\\u003c",
+    ">": "\\u003e",
+    "&": "\\u0026",
+    "\u2028": "\\u2028",
+    "\u2029": "\\u2029",
+})
+
+
+def _json_for_script_island(data) -> str:
+    """Serialise data for a <script type="application/json"> element."""
+    return json.dumps(data, ensure_ascii=False).translate(_SCRIPT_ISLAND_ESCAPES)
+
+
 @router.get("/", response_class=HTMLResponse)
 def get_index(db: Session = Depends(get_db)):
     html_path = "frontend/index.html"
@@ -46,7 +64,7 @@ def get_index(db: Session = Depends(get_db)):
         if feed_data is None:
             feed_data = {"total_fixtures": 0, "fixtures": []}
             
-    json_str = json.dumps(feed_data, ensure_ascii=False)
+    json_str = _json_for_script_island(feed_data)
     hydration_script = f'<script id="initial-fixtures-data" type="application/json">{json_str}</script>\n'
     
     if "</head>" in html_content:

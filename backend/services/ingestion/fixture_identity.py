@@ -20,6 +20,25 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.astimezone(timezone.utc)
 
 
+# Round-robin stages, the same three labels standings count as table stages.
+_ROUND_ROBIN_STAGES = frozenset({"Group Stage", "Regular Season", "League Phase"})
+
+
+def _lone_row_fits_stage(candidate: Fixture, stage: Optional[str]) -> bool:
+    """Can the only home/away row in a tournament stand for a match in ``stage``?
+
+    A pairing meets twice in one tournament only after a round-robin meeting:
+    a league-phase or group pairing can meet again in a knockout round. A lone
+    round-robin row in another stage is therefore a different match unless the
+    kickoff window says otherwise. After a qualifying or knockout meeting one
+    side is out, so a lone row there is the same match under a drifted label.
+    A missing stage on either side cannot rule the row out.
+    """
+    if not stage or not candidate.stage or candidate.stage == stage:
+        return True
+    return candidate.stage not in _ROUND_ROBIN_STAGES
+
+
 def find_existing_fixture(
     db: Session,
     tournament: Optional[Tournament],
@@ -29,7 +48,7 @@ def find_existing_fixture(
     date_utc: datetime,
     stage: Optional[str],
 ) -> Optional[Fixture]:
-    """Match by provider id, then a unique home/away row, then stage, then kickoff window."""
+    """Match by provider id, then a unique home/away row (no rematch possible), then stage, then kickoff window."""
     if not tournament:
         return None
 
@@ -51,9 +70,11 @@ def find_existing_fixture(
     ).all()
 
     # One pairing in this tournament is the official row, even when the
-    # provider match id changed or another source already stamped it.
+    # provider match id changed or another source already stamped it, unless
+    # a rematch is possible: a lone league-phase or group row is not a knockout
+    # match, and only the kickoff window below can match it across stages.
     # Multiple legs stay on ±12h after dropping other same-provider stamps.
-    if len(pairing) == 1:
+    if len(pairing) == 1 and _lone_row_fits_stage(pairing[0], stage):
         return pairing[0]
 
     provider_prefix = api_id.split("_", 1)[0] + "_" if api_id and "_" in api_id else None
@@ -64,7 +85,7 @@ def find_existing_fixture(
                     and str(candidate.api_id).startswith(provider_prefix))
         ]
 
-    if len(pairing) == 1:
+    if len(pairing) == 1 and _lone_row_fits_stage(pairing[0], stage):
         return pairing[0]
 
     if stage:

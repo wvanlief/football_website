@@ -307,9 +307,7 @@ def _seed_world_cup(db: Session) -> SeedResult:
                 continue
             team.elo = elo
             team.form_score = elo_to_form(elo)
-            team.win_streak = 4 if elo > 2000 else (2 if elo > 1850 else 0)
-            team.draw_streak = 0
-            team.loss_streak = 0
+            # Streaks come from results only (settling.refresh_team_streaks).
             team.elo_source = "eloratings"
             db.flush()
             _link_tournament_team(db, tourney.id, team.id, group_name=group)

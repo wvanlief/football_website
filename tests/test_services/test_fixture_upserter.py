@@ -294,6 +294,81 @@ def test_unique_pairing_updates_when_kickoff_and_stage_drift(db_session):
     assert db_session.query(Fixture).filter_by(tournament_id=tourney.id).count() == 1
 
 
+def test_knockout_rematch_inserts_beside_the_league_phase_row(db_session):
+    """#216: a knockout leg in the league-phase orientation is a new match.
+
+    UCL 2025/26 had seven such pairings, e.g. Real Madrid v Manchester City on
+    matchday 6 and again in the Round of 16. The single league-phase row must
+    keep its stage, kickoff, stamp and score.
+    """
+    comp = Competition(name="UCL Knockout Rematch", type="Cup", format_engine="league_phase_knockout")
+    db_session.add(comp)
+    db_session.flush()
+    tourney = Tournament(competition_id=comp.id, season_name="2026/27", status="Active")
+    db_session.add(tourney)
+    db_session.flush()
+
+    home = Team(name="Real Madrid", team_type="Club")
+    away = Team(name="Manchester City", team_type="Club")
+    db_session.add_all([home, away])
+    db_session.flush()
+
+    league_kickoff = datetime(2026, 12, 9, 20, 0, tzinfo=timezone.utc)
+    league_row = Fixture(
+        tournament_id=tourney.id,
+        home_team_id=home.id,
+        away_team_id=away.id,
+        date_utc=league_kickoff,
+        stage="League Phase",
+        matchday_number=6,
+        status="Finished",
+        home_score=1,
+        away_score=2,
+        api_id="fd_100",
+    )
+    db_session.add(league_row)
+    db_session.commit()
+
+    knockout_payload = {
+        "api_id": "fd_200",
+        "home_team": home,
+        "away_team": away,
+        "date_utc": datetime(2027, 3, 10, 20, 0, tzinfo=timezone.utc),
+        "stage": "Round of 16",
+        "matchday_number": None,
+        "status": "Scheduled",
+    }
+    knockout, created = FixtureUpserter().upsert_fixture(
+        db_session, tourney, knockout_payload, competition=comp
+    )
+    db_session.commit()
+
+    assert created is True
+    assert knockout.id != league_row.id
+    assert knockout.stage == "Round of 16"
+    assert knockout.api_id == "fd_200"
+
+    db_session.refresh(league_row)
+    assert league_row.stage == "League Phase"
+    assert league_row.api_id == "fd_100"
+    assert league_row.matchday_number == 6
+    assert (league_row.status, league_row.home_score, league_row.away_score) == ("Finished", 1, 2)
+    stored = league_row.date_utc
+    if stored.tzinfo is None:
+        stored = stored.replace(tzinfo=timezone.utc)
+    assert stored == league_kickoff
+
+    # The next overlay run finds the knockout row by its own stamp and adds nothing.
+    again, created_again = FixtureUpserter().upsert_fixture(
+        db_session, tourney, knockout_payload, competition=comp
+    )
+    db_session.commit()
+    assert created_again is False
+    assert again.id == knockout.id
+    rows = db_session.query(Fixture).filter_by(tournament_id=tourney.id).all()
+    assert sorted(row.stage for row in rows) == ["League Phase", "Round of 16"]
+
+
 def test_multiple_legs_outside_window_insert_a_second_row(db_session):
     """Two existing legs of the same pairing stay distinct; a far kickoff inserts."""
     comp = Competition(name="UEL Two Legs", type="Cup", format_engine="league_phase_knockout")

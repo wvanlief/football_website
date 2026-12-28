@@ -3,7 +3,11 @@ from typing import Dict, List, Optional, Tuple
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
-from backend.utils import fetch_json_with_retry
+from backend.utils import (
+    CACHE_TTL_REFERENCE_LISTS,
+    CACHE_TTL_SEASON_FIXTURES,
+    fetch_json_with_retry,
+)
 from backend.services.ingestion import NameNormalizer
 from backend.services.ingestion.team_resolver import TeamResolver
 from backend.crud.mapping import (
@@ -91,7 +95,13 @@ class FootballDataProvider:
             headers["X-Auth-Token"] = self.api_key
         return headers
 
-    def call_api(self, endpoint: str, params: Optional[dict] = None, use_cache: bool = True) -> dict:
+    def call_api(
+        self,
+        endpoint: str,
+        params: Optional[dict] = None,
+        use_cache: bool = True,
+        cache_ttl: float = CACHE_TTL_SEASON_FIXTURES,
+    ) -> dict:
         query = ""
         if params:
             query = "?" + "&".join(f"{k}={v}" for k, v in params.items())
@@ -100,6 +110,7 @@ class FootballDataProvider:
             url,
             headers=self.get_headers(),
             use_cache=use_cache,
+            cache_ttl=cache_ttl,
             provider="football_data_org",
             raise_on_rate_limit=True,
         )
@@ -143,6 +154,7 @@ class FootballDataProvider:
                 f"competitions/{code}/matches",
                 {"season": season},
                 use_cache=use_cache,
+                cache_ttl=CACHE_TTL_SEASON_FIXTURES,
             )
             if not isinstance(res, dict) or "matches" not in res:
                 return []
@@ -161,7 +173,11 @@ class FootballDataProvider:
         if not code:
             return []
         try:
-            res = self.call_api(f"competitions/{code}/teams", {"season": season})
+            res = self.call_api(
+                f"competitions/{code}/teams",
+                {"season": season},
+                cache_ttl=CACHE_TTL_REFERENCE_LISTS,
+            )
             if not isinstance(res, dict) or "teams" not in res:
                 return []
             return res.get("teams", [])
@@ -464,14 +480,12 @@ def apply_matches_to_existing_fixtures(
                 date_changed = True
 
         if new_status == "Finished":
-            if (
-                fixture.status != "Finished"
-                or fixture.home_score != home_goals
-                or fixture.away_score != away_goals
-            ):
-                final_home = home_goals if home_goals is not None else fixture.home_score
-                final_away = away_goals if away_goals is not None else fixture.away_score
-                finish_fixture(fixture, final_home, final_away, db, update_standings=False)
+            # Settle even when status and score already match: the live poll
+            # writes Finished and the score without settling. Settling is
+            # idempotent, so a row that was settled before is unchanged.
+            final_home = home_goals if home_goals is not None else fixture.home_score
+            final_away = away_goals if away_goals is not None else fixture.away_score
+            if finish_fixture(fixture, final_home, final_away, db, update_standings=False):
                 finished += 1
             continue
 

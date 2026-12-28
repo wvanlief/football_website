@@ -37,8 +37,17 @@ def finish_fixture(
     db: Session,
     *,
     update_standings: bool = True,
-) -> None:
+) -> bool:
     """Mark a fixture as finished and update all derived state atomically.
+
+    Settling is idempotent: streaks are derived from stored results, so calling
+    this again for the same result changes nothing. Callers may settle every
+    Finished match a provider reports, including rows the live poll already
+    marked Finished, without checking whether the row was settled before.
+
+    Returns ``True`` when the fixture was settled. A result without both
+    scores is not settled: the fixture is left unchanged, a warning is printed,
+    and ``False`` is returned.
 
     Parameters
     ----------
@@ -46,9 +55,8 @@ def finish_fixture(
         The ORM ``Fixture`` instance to settle.  Must have ``home_team`` and
         ``away_team`` relationships loaded (or loadable) by the session.
     home_score:
-        Final goals scored by the home team.  ``None`` is accepted for edge
-        cases where the score feed is incomplete; streaks are not updated in
-        that case (same behaviour as ``settle_result``).
+        Final goals scored by the home team.  ``None`` means the feed has no
+        final score, and the fixture is not settled.
     away_score:
         Final goals scored by the away team.
     db:
@@ -58,6 +66,13 @@ def finish_fixture(
         this inside batch ingestion pipelines that recalculate standings once
         after the whole batch.
     """
+    if home_score is None or away_score is None:
+        print(
+            f"Warning: fixture {fixture.id} is Finished without a final score "
+            f"({home_score}-{away_score}); not settled."
+        )
+        return False
+
     # Step 1 — settlement (scores, status, winner, team streaks)
     settle_result(fixture, home_score, away_score)
     db.flush()
@@ -70,3 +85,4 @@ def finish_fixture(
     if update_standings and fixture.tournament_id is not None:
         recalculate_tournament_team_standings(db, fixture.tournament_id)
         db.flush()
+    return True

@@ -1,10 +1,12 @@
-from unittest.mock import patch
+import urllib.error
+from unittest.mock import MagicMock, patch
 from datetime import datetime, timezone
 
 import pytest
 
 from backend.crud.mapping import get_external_id_for_competition, get_team_by_external_id
 from backend.database import Competition
+from backend.services.rate_limiter import rate_limiter
 from backend.services.providers.thesportsdb import (
     CALENDAR_YEAR_COMPETITIONS,
     LEAGUE_ID_MAP,
@@ -320,3 +322,56 @@ def test_normalize_missing_date_returns_none(db_session):
     provider = TheSportsDBProvider()
     item = {"idEvent": "1", "strHomeTeam": "A", "strAwayTeam": "B"}
     assert provider.normalize_fixture_payload(db_session, item, tournament_id=1) is None
+
+
+@patch("backend.services.providers.thesportsdb.fetch_json_with_retry")
+def test_http_cache_ttl_per_endpoint(mock_fetch):
+    """#225: season events are cached for 6 hours, league and team lists for 24."""
+    mock_fetch.side_effect = _tsdb_http(events=[TSDB_UEL_EVENT])
+    provider = TheSportsDBProvider(api_key="test-key")
+    provider.fetch_fixtures("UEFA Europa League", 2026)
+    provider.fetch_teams("Premier League", 2026)
+
+    ttl_by_endpoint = {
+        call.args[0].split("?")[0].rsplit("/", 1)[-1]: call.kwargs.get("cache_ttl")
+        for call in mock_fetch.call_args_list
+    }
+    assert ttl_by_endpoint == {
+        "search_all_leagues.php": 24 * 60 * 60,
+        "eventsseason.php": 6 * 60 * 60,
+        "lookup_all_teams.php": 24 * 60 * 60,
+    }
+
+
+@pytest.fixture
+def fresh_rate_limiter():
+    rate_limiter.reset()
+    yield
+    rate_limiter.reset()
+
+
+def test_api_key_in_url_never_reaches_logs_or_cache(tmp_path, monkeypatch, capsys, fresh_rate_limiter):
+    """#225: the /json/<key>/ path segment was printed on HTTP errors and cached on success."""
+    secret = "tsdb-key-SECRET-0003"
+    monkeypatch.chdir(tmp_path)  # the HTTP cache lives under the relative backend/data/cache
+    provider = TheSportsDBProvider(api_key=secret)
+
+    def not_found(request, *args, **kwargs):
+        raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
+
+    with patch("urllib.request.urlopen", side_effect=not_found):
+        assert provider.fetch_fixtures("Premier League", 2026) == []
+    failure_log = capsys.readouterr().out
+    assert secret not in failure_log
+    assert "eventsseason.php" in failure_log
+
+    response = MagicMock()
+    response.read.return_value = b'{"teams": [{"idTeam": "133604"}]}'
+    with patch("urllib.request.urlopen") as mock_urlopen:
+        mock_urlopen.return_value.__enter__.return_value = response
+        assert provider.fetch_teams("Premier League", 2026) == [{"idTeam": "133604"}]
+
+    cache_dir = tmp_path / "backend" / "data" / "cache"
+    cached = [path.read_text(encoding="utf-8") for path in cache_dir.iterdir()]
+    assert len(cached) == 1
+    assert secret not in cached[0]

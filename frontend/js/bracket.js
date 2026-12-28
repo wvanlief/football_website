@@ -1,3 +1,12 @@
+// Leaderboard labels. Without stored simulation results there is no run count or timestamp to show.
+function simulationSummary(data) {
+    const hasResults = Array.isArray(data.probabilities) && data.probabilities.length > 0 && data.num_simulations > 0;
+    return {
+        runs: hasResults ? `${data.num_simulations.toLocaleString()} runs` : 'No simulation results',
+        updated: hasResults && data.last_updated ? new Date(data.last_updated).toLocaleString() : '-',
+    };
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     // DOM Elements
     const toast = document.getElementById('toast');
@@ -66,6 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const tournamentId = localStorage.getItem('findfootball-tournament-id') || '';
             const res = await fetch(`/api/bracket${tournamentId ? `?tournament_id=${tournamentId}` : ''}`);
+            if (!res.ok) throw new Error(`Bracket request failed with status ${res.status}`);
             const data = await res.json();
             
             const bracket = data.bracket;
@@ -81,12 +91,12 @@ document.addEventListener('DOMContentLoaded', () => {
             renderFinals(bracket.third, bracket.final);
 
             // Populate Leaderboard Metadata
+            const summary = simulationSummary(data);
             if (simulationMeta) {
-                simulationMeta.innerText = `${(data.num_simulations || 5000).toLocaleString()} runs`;
+                simulationMeta.innerText = summary.runs;
             }
-            if (simulationTimestamp && data.last_updated) {
-                const dateObj = new Date(data.last_updated);
-                simulationTimestamp.innerText = dateObj.toLocaleString();
+            if (simulationTimestamp) {
+                simulationTimestamp.innerText = summary.updated;
             }
 
             // Render Leaderboard Table
@@ -282,7 +292,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // 3. Render
         if (filtered.length === 0) {
-            leaderboardBody.innerHTML = '<tr><td colspan="11" class="text-center text-secondary">No teams matching search query found.</td></tr>';
+            const emptyText = allProbabilities.length === 0
+                ? 'No simulation results for this tournament.'
+                : 'No teams matching search query found.';
+            leaderboardBody.innerHTML = `<tr><td colspan="11" class="text-center text-secondary">${emptyText}</td></tr>`;
             return;
         }
 

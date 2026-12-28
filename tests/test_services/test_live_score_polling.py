@@ -6,6 +6,7 @@ import pytest
 
 from backend.database import Competition, Fixture, Team, Tournament
 from backend.services.providers.football_api import FootballApiProvider
+from backend.services.providers.football_data import apply_matches_to_existing_fixtures
 from backend.services.providers.highlightly import HighlightlyProvider, _status_and_scores
 from backend.services.queries import _FIXTURES_CACHE, _RECOMMENDED_CACHE
 from backend.services.updater import update_live_scores
@@ -283,9 +284,14 @@ def test_highlightly_second_half_updates_fd_fixture_and_patches_score_only(
     assert _RECOMMENDED_CACHE == {}
 
 
-def test_concluded_highlightly_state_stores_finished_without_settling(
+def test_live_finished_match_is_settled_by_the_next_daily_sync(
     db_session, monkeypatch, isolated_feed_cache
 ):
+    """The poll stores Finished and the score only; the daily sync settles the row.
+
+    The daily sync used to skip it because status and score already matched,
+    so the match never got a winner, streaks, or knockout propagation (#217).
+    """
     _keys(monkeypatch)
     _comp, tourney = _competition(db_session, "Premier League", api_league_id=39)
     arsenal, chelsea = _pair(db_session, "Arsenal", "Chelsea")
@@ -314,6 +320,32 @@ def test_concluded_highlightly_state_stores_finished_without_settling(
     assert fixture.winner_id is None
     assert fixture.watchability_score == 91.5
     assert fixture.api_id == "fd_4242"
+
+    # Next daily sync: Football-Data.org reports the same final score.
+    # apply_matches_to_existing_fixtures binds its own finish_fixture, so the
+    # autouse guard on backend.services.lifecycle.finish_fixture does not apply.
+    updated, finished = apply_matches_to_existing_fixtures(
+        db_session,
+        [{
+            "id": 4242,
+            "utcDate": kickoff.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "status": "FINISHED",
+            "homeTeam": {"name": "Arsenal"},
+            "awayTeam": {"name": "Chelsea"},
+            "score": {"fullTime": {"home": 3, "away": 1}},
+        }],
+        tournament_id=tourney.id,
+    )
+    db_session.commit()
+
+    assert (updated, finished) == (0, 1)
+    db_session.refresh(fixture)
+    db_session.refresh(arsenal)
+    db_session.refresh(chelsea)
+    assert (fixture.status, fixture.home_score, fixture.away_score) == ("Finished", 3, 1)
+    assert fixture.winner_id == arsenal.id
+    assert (arsenal.win_streak, arsenal.draw_streak, arsenal.loss_streak) == (1, 0, 0)
+    assert (chelsea.win_streak, chelsea.draw_streak, chelsea.loss_streak) == (0, 0, 1)
 
 
 def test_blank_api_id_takes_highlightly_stamp(db_session, monkeypatch):

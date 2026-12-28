@@ -17,6 +17,13 @@ def test_normalize_aliases():
     assert norm.lookup_key("Porto") == "porto"
 
 
+def test_lookup_key_reads_a_hyphen_as_a_space():
+    norm = NameNormalizer()
+    assert norm.lookup_key("Paris Saint-Germain FC") == "paris saint germain"
+    assert norm.lookup_key("Paris Saint Germain") == "paris saint germain"
+    assert norm.lookup_key("Paris FC") == "paris"
+
+
 def test_get_country_code():
     norm = NameNormalizer()
     assert norm.get_country_code("Spain") == "ESP"

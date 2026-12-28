@@ -31,12 +31,12 @@
       "boost": 10.0
     },
     {
-      "teams": ["Roma", "Lazio"],
+      "teams": ["AS Roma", "Lazio"],
       "name": "Derby della Capitale",
       "boost": 10.0
     },
     {
-      "teams": ["Bayern Munich", "Borussia Dortmund"],
+      "teams": ["Bayern München", "Borussia Dortmund"],
       "name": "Der Klassiker",
       "boost": 9.0
     },
