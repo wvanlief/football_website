@@ -534,6 +534,33 @@ def test_live_reads_the_second_page_of_a_busy_day(db_session, monkeypatch):
     assert (_state(epl), _state(serie_a)) == (("Live", 2, 1), ("Live", 0, 1))
 
 
+def test_live_finds_leagues_under_highlightlys_own_names(db_session, monkeypatch, capsys):
+    """The whole-date answer says "Jupiler Pro League" and "Premiership"; Northern Ireland has a "Premiership" too."""
+    kickoff = datetime.now(timezone.utc) - timedelta(minutes=30)
+    fixtures = []
+    for name, league_id, home, away in [
+        ("Belgian Pro League", 144, "Genk", "Gent"), ("Scottish Premiership", 179, "Celtic", "Rangers"),
+    ]:
+        _comp, tourney = _competition(db_session, name, api_league_id=league_id)
+        fixture, _ = _fixture(db_session, tourney, *_pair(db_session, home, away))
+        fixture.date_utc = kickoff
+        fixtures.append(fixture)
+    db_session.commit()
+
+    def row(match_id, league, country, home, away, score):
+        return {**_hl(match_id, kickoff, league, home, away, "Second half", score), "country": {"name": country}}
+
+    calls = _serve(monkeypatch, [[
+        row(1, "Premiership", "Northern Ireland", "Celtic", "Rangers", "9-9"),
+        row(2, "Jupiler Pro League", "Belgium", "Genk", "Gent", "1-0"),
+        row(3, "Premiership", "Scotland", "Celtic", "Rangers", "2-1"),
+    ]])
+    assert updater.sync_global_live_scores(db_session) == (2, 0)
+    assert len(calls) == 1
+    assert [_state(f) for f in fixtures] == [("Live", 1, 0), ("Live", 2, 1)]
+    assert "Premiership (Northern Ireland)" in capsys.readouterr().out
+
+
 def test_live_never_applies_a_same_name_league_of_another_country(db_session, monkeypatch, capsys):
     epl, serie_a, kickoff = _two_matches(db_session)
     ghana = _hl(1, kickoff, "Premier League", "Arsenal", "Chelsea", "Second half", "5-0")

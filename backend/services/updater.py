@@ -36,6 +36,8 @@ from backend.services.providers.football_api import FootballApiProvider, live_sc
 from backend.services.providers.highlightly import (
     PAGE_LIMIT as HIGHLIGHTLY_PAGE_LIMIT,
     HighlightlyProvider,
+    catalog_name as highlightly_catalog_name,
+    date_query_name as highlightly_date_query_name,
     get_highlightly_api_key,
     is_foreign_league,
     live_score_fields as highlightly_live_fields,
@@ -259,7 +261,7 @@ def _find_window_fixture(candidates, competition_id: int, home_name: str, away_n
 def _highlightly_row_for_competition(fields: dict, competition: Competition, foreign: set[str]) -> bool:
     """Match on league name and country. Same-name leagues of another country are noted in ``foreign``."""
     league_name = fields["league_name"]
-    if _HIGHLIGHTLY_LEAGUE_NAMES.get(league_name, league_name) != competition.name:
+    if highlightly_catalog_name(league_name) != competition.name:
         return False
     if is_foreign_league(competition.name, fields["country"]):
         foreign.add(f"{league_name} ({fields['country'][0]})")
@@ -420,12 +422,6 @@ def sync_global_live_scores(db: Session) -> tuple:
     return updated, finished
 
 
-_HIGHLIGHTLY_LEAGUE_NAMES = {
-    "UEFA Europa Conference League": "UEFA Conference League",
-}
-_HIGHLIGHTLY_QUERY_NAMES = {canonical: raw for raw, canonical in _HIGHLIGHTLY_LEAGUE_NAMES.items()}
-
-
 def _active_tournament_for_competition(db: Session, competition: Competition | None):
     if competition is None or competition.name in COMPETITION_CODE_MAP:
         return None
@@ -470,6 +466,33 @@ def _apply_football_api_date(db: Session, provider: FootballApiProvider, fixture
     return _upsert_payloads(db, grouped)
 
 
+def _settle_from_highlightly(
+    db: Session, tournament: Tournament, rows: list[dict], fixtures: list[Fixture],
+    foreign: set[str],
+) -> int:
+    """Settle unfinished rows of one tournament. Never creates teams or fixtures."""
+    competition = tournament.competition
+    normalizer = NameNormalizer()
+    settled = 0
+    for item in rows:
+        fields = highlightly_live_fields(item)
+        if not fields or fields["status"] != "Finished":
+            continue
+        if fields["league_name"] and not _highlightly_row_for_competition(fields, competition, foreign):
+            continue
+        fixture = match_fixture(
+            fixtures, [fields["home_name"]], [fields["away_name"]], fields["date_utc"], normalizer,
+            any_date=competition.format_engine == "league",
+        )
+        if fixture is None or fixture.status not in ("Scheduled", "Live"):
+            continue
+        if finish_fixture(fixture, fields["home_score"], fields["away_score"], db, update_standings=False):
+            _stamp_blank_api_id(fixture, _provider_stamp("hl_", fields["match_id"]))
+            fixture.date_utc = fields["date_utc"]
+            settled += 1
+    return settled
+
+
 def _apply_highlightly_date(
     db: Session, provider: HighlightlyProvider, match_date: str, competitions: list[Competition]
 ) -> tuple[int, int]:
@@ -477,6 +500,8 @@ def _apply_highlightly_date(
 
     The other rows belong to competitions that are already covered or not ours.
     When a page is missing, a competition without a row is asked for by name.
+    Cups are inserted or updated. A seeded league is only settled: Highlightly spells
+    some clubs differently, and an insert would duplicate the club and the match.
     """
     foreign: set[str] = set()
 
@@ -490,14 +515,20 @@ def _apply_highlightly_date(
     matches = provider.fetch_matches_by_date(match_date)
     incomplete = provider.last_request_incomplete
     grouped: dict = {}
+    settled = 0
     for competition in competitions:
         tournament = _active_tournament_for_competition(db, competition)
         if tournament is None:
             continue
         rows = rows_of(competition, matches)
         if incomplete and not rows:
-            name = _HIGHLIGHTLY_QUERY_NAMES.get(competition.name, competition.name)
+            name = highlightly_date_query_name(competition.name)
             rows = rows_of(competition, provider.fetch_matches_by_date(match_date, league_name=name))
+        if competition.format_engine == "league":
+            fixtures = db.query(Fixture).filter(Fixture.tournament_id == tournament.id).all()
+            if fixtures:
+                settled += _settle_from_highlightly(db, tournament, rows, fixtures, foreign)
+                continue
         for item in rows:
             payload = provider.normalize_fixture_payload(
                 db, item, tournament.id, competition.type or "Cup"
@@ -505,7 +536,8 @@ def _apply_highlightly_date(
             if payload:
                 grouped.setdefault(tournament, []).append(payload)
     _print_foreign_leagues(foreign)
-    return _upsert_payloads(db, grouped)
+    created, updated = _upsert_payloads(db, grouped)
+    return created, updated + settled
 
 
 def _league_day_needs_no_call(db: Session, tournament: Tournament, match_date: str) -> bool:
@@ -581,6 +613,9 @@ def sync_non_fd_date_overlay(db: Session, dates: list[str]) -> tuple[int, int]:
 OVERDUE_AFTER = timedelta(hours=6)
 # Highlightly allows 100 requests a day, shared with the daily overlay and live polling.
 OVERDUE_HIGHLIGHTLY_CALLS = 20
+# Competitions this far behind go first, up to this many, so the rest still get calls.
+LARGE_BACKLOG = 20
+MAX_LARGE_BACKLOGS = 4
 
 
 def _overdue_fixtures(db: Session, now: datetime) -> list[Fixture]:
@@ -628,30 +663,27 @@ def _retry_overdue_highlightly(
         rows = provider.fetch_fixtures(competition.name, season)
         spent = season_cost
     else:
-        league_name = _HIGHLIGHTLY_QUERY_NAMES.get(competition.name, competition.name)
+        league_name = highlightly_date_query_name(competition.name)
         rows = []
         for date in dates[:budget]:
             rows.extend(provider.fetch_matches_by_date(date, league_name=league_name))
         spent = min(len(dates), budget)
 
-    overdue_ids = {fixture.id for fixture in overdue}
     foreign: set[str] = set()
-    normalizer = NameNormalizer()
-    for item in rows:
-        fields = highlightly_live_fields(item)
-        if not fields or fields["status"] != "Finished":
-            continue
-        if fields["league_name"] and not _highlightly_row_for_competition(fields, competition, foreign):
-            continue
-        fixture = match_fixture(
-            fixtures, [fields["home_name"]], [fields["away_name"]], fields["date_utc"], normalizer
-        )
-        if fixture is None or fixture.id not in overdue_ids:
-            continue
-        _stamp_blank_api_id(fixture, _provider_stamp("hl_", fields["match_id"]))
-        finish_fixture(fixture, fields["home_score"], fields["away_score"], db, update_standings=False)
+    _settle_from_highlightly(db, tournament, rows, fixtures, foreign)
     _print_foreign_leagues(foreign)
     return spent
+
+
+def _retry_order(tournaments: list[Tournament], overdue: dict[int, list[Fixture]], day: int) -> list[Tournament]:
+    """Large backlogs first, then the rest from a start that moves one place a day."""
+    large = sorted(
+        (t for t in tournaments if len(overdue[t.id]) >= LARGE_BACKLOG),
+        key=lambda t: (-len(overdue[t.id]), t.id),
+    )[:MAX_LARGE_BACKLOGS]
+    rest = [t for t in tournaments if t not in large]
+    start = day % len(rest) if rest else 0
+    return large + rest[start:] + rest[:start]
 
 
 def retry_overdue_results(db: Session, now: datetime | None = None) -> dict:
@@ -659,9 +691,8 @@ def retry_overdue_results(db: Session, now: datetime | None = None) -> dict:
 
     The daily sync only covers yesterday and today, so a result it misses would
     otherwise stay missing. Football-Data.org competitions cost one season
-    request each. The rest share ``OVERDUE_HIGHLIGHTLY_CALLS`` a day; the
-    starting competition moves daily so an unresolvable match cannot block the
-    others. Only overdue rows are written.
+    request each. The rest share ``OVERDUE_HIGHLIGHTLY_CALLS`` a day, in the
+    order ``_retry_order`` gives. Only unfinished rows are written.
     """
     now = now or datetime.now(timezone.utc)
     by_tournament: dict[int, list[Fixture]] = {}
@@ -686,10 +717,9 @@ def retry_overdue_results(db: Session, now: datetime | None = None) -> dict:
                 print(f"Warning: overdue retry failed for tournament {tournament.id}: {exc}")
 
     if others and get_highlightly_api_key():
-        start = now.toordinal() * OVERDUE_HIGHLIGHTLY_CALLS % len(others)
         provider = HighlightlyProvider(wait_for_quota=True)
         budget = OVERDUE_HIGHLIGHTLY_CALLS
-        for tournament in others[start:] + others[:start]:
+        for tournament in _retry_order(others, by_tournament, now.toordinal()):
             if budget <= 0 or not rate_limiter.wait_for_slot("highlightly"):
                 break
             try:

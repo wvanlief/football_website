@@ -12,6 +12,11 @@ from backend.database import Fixture, Team
 from backend.services.ingestion.normalizer import NameNormalizer
 
 KICKOFF_WINDOW = timedelta(hours=12)
+# A round is often stored on one placeholder day and then played across several.
+MOVED_WITHIN = timedelta(days=4)
+
+# Former or alternative names, as folded by ``_fold``.
+_SAME_CLUB = {"waasland beveren": "sk beveren", "lommel sk": "lommel united"}
 
 # Letters that Unicode decomposition does not split into a base letter and an accent.
 _LETTERS = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe"})
@@ -21,7 +26,9 @@ def _fold(name: str) -> str:
     """Lowercase words without accents or punctuation."""
     text = unicodedata.normalize("NFKD", name.lower().translate(_LETTERS))
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    return " ".join("".join(ch if ch.isalnum() else " " for ch in text).split())
+    words = "".join(ch if ch.isalnum() else " " for ch in text).split()
+    text = " ".join("st" if word == "saint" else word for word in words)
+    return _SAME_CLUB.get(text, text)
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -90,8 +97,14 @@ def match_fixture(
     away_names: Iterable[Optional[str]],
     kickoff: Optional[datetime],
     normalizer: NameNormalizer,
+    any_date: bool = False,
 ) -> Optional[Fixture]:
-    """Find the row of one tournament that a provider match describes, within the kickoff window."""
+    """Find the row of one tournament that a provider match describes.
+
+    When both clubs are recognised, the row may be stored up to ``MOVED_WITHIN``
+    away. ``any_date`` drops that limit for a pairing with a single row; use it
+    for a league, where a pairing is not repeated in a knockout round.
+    """
     if kickoff is None:
         return None
     clubs = list({
@@ -100,12 +113,14 @@ def match_fixture(
     home = match_club(home_names, clubs, normalizer)
     away = match_club(away_names, clubs, normalizer)
     if home[0] and away[0]:
-        hits = [
-            fixture for fixture in fixtures
+        pairing = sorted(
+            (abs(_as_utc(fixture.date_utc) - _as_utc(kickoff)), fixture.id, fixture)
+            for fixture in fixtures
             if fixture.home_team_id == home[0].id and fixture.away_team_id == away[0].id
             and fixture.date_utc is not None
-            and abs(_as_utc(fixture.date_utc) - _as_utc(kickoff)) <= KICKOFF_WINDOW
-        ]
-        if hits:
-            return hits[0] if len(hits) == 1 else None
+        )
+        if sum(gap <= KICKOFF_WINDOW for gap, _, _ in pairing) > 1:
+            return None
+        if pairing and (pairing[0][0] <= MOVED_WITHIN or (any_date and len(pairing) == 1)):
+            return pairing[0][2]
     return infer_fixture_from_one_club(fixtures, home, away, kickoff)

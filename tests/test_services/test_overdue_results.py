@@ -338,7 +338,7 @@ def test_highlightly_retry_stays_in_budget_and_rotates(db_session, monkeypatch):
     db_session.commit()
     seen = set()
 
-    for day in range(2):
+    for day in range(count):
         with patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[]) as fetch:
             updater.retry_overdue_results(db_session, now=NOW + timedelta(days=day))
         assert fetch.call_count == updater.OVERDUE_HIGHLIGHTLY_CALLS
@@ -365,3 +365,132 @@ def test_one_club_match_from_another_competition_is_ignored(db_session):
 
     assert apply_matches_to_existing_fixtures(db_session, [match], tourney.id) == (0, 0)
     assert fixture.status == "Scheduled"
+
+
+# --- Highlightly league names, countries and moved dates ------------------
+
+def _country(row, name):
+    return {**row, "country": {"name": name}}
+
+
+@pytest.mark.parametrize("ours,theirs,country", [
+    ("Belgian Pro League", "Jupiler Pro League", "Belgium"),
+    ("Scottish Premiership", "Premiership", "Scotland"),
+])
+def test_retry_asks_highlightly_by_its_own_league_name(db_session, monkeypatch, ours, theirs, country):
+    monkeypatch.setenv("HIGHLIGHTLY_API_KEY", "test")
+    tourney = _tournament(db_session, ours)
+    a, b = _team(db_session, "Union St. Gilloise"), _team(db_session, "Lommel United")
+    stored = NOW - timedelta(days=9)
+    played = stored + timedelta(days=1, hours=3)
+    fixture = _fixture(db_session, tourney, a, b, stored)
+    db_session.commit()
+    row = _country(_hl(1, theirs, "Union Saint-Gilloise", "Lommel SK", played), country)
+
+    with patch("backend.services.providers.highlightly.fetch_json_with_retry",
+               return_value={"data": [row], "pagination": {"totalCount": 1}}) as fetch:
+        assert updater.retry_overdue_results(db_session, now=NOW)["recovered"] == 1
+
+    url = fetch.call_args.args[0]
+    assert f"leagueName={theirs.replace(' ', '+')}" in url and f"countryName={country}" in url
+    assert fixture.date_utc.replace(tzinfo=timezone.utc) == played
+    assert db_session.query(Team).count() == 2
+
+
+def test_same_cup_name_from_another_country_is_not_imported(db_session):
+    _tournament(db_session, "FA Cup", type_="Cup", engine="cup")
+    db_session.commit()
+    when = NOW - timedelta(days=1)
+    thai = _country(_hl(1, "FA Cup", "Warin Chamrap", "Romklao United", when), "Thailand")
+    english = _country(_hl(2, "FA Cup", "Truro City", "Sutton United", when), "England")
+
+    with patch.object(FootballApiProvider, "fetch_fixtures_by_date", return_value=([], False)), \
+         patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[thai, english]):
+        assert updater.sync_non_fd_date_overlay(db_session, ["2026-12-27"]) == (1, 0)
+
+    assert {team.name for team in db_session.query(Team)} == {"Truro City", "Sutton United"}
+
+
+def test_overlay_never_adds_clubs_or_matches_to_a_seeded_league(db_session):
+    tourney = _tournament(db_session, "Belgian Pro League")
+    a, b = _team(db_session, "Union St. Gilloise"), _team(db_session, "Genk")
+    when = NOW - timedelta(days=1)
+    fixture = _fixture(db_session, tourney, a, b, when)
+    db_session.commit()
+    rows = [_country(row, "Belgium") for row in (
+        _hl(1, "Jupiler Pro League", "Union Saint-Gilloise", "Genk", when),
+        _hl(2, "Jupiler Pro League", "Unheard Of", "Also Unheard Of", when),
+    )]
+
+    with patch.object(FootballApiProvider, "fetch_fixtures_by_date", return_value=([], False)), \
+         patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=rows):
+        updater.sync_non_fd_date_overlay(db_session, ["2026-12-27"])
+
+    assert fixture.status == "Finished"
+    assert (db_session.query(Team).count(), db_session.query(Fixture).count()) == (2, 1)
+
+
+def test_overlay_asks_by_highlightlys_name_when_the_day_is_cut_and_only_settles(db_session, monkeypatch):
+    monkeypatch.setenv("HIGHLIGHTLY_API_KEY", "test")
+    monkeypatch.setattr(rate_limiter, "wait_for_slot", lambda provider: True)
+    when = NOW - timedelta(days=1)
+    tourney = _tournament(db_session, "Scottish Premiership")
+    fixture = _fixture(db_session, tourney, _team(db_session, "Celtic"), _team(db_session, "Rangers"), when)
+    turkish = _tournament(db_session, "Süper Lig")
+    _fixture(db_session, turkish, _team(db_session, "Rizespor"), _team(db_session, "Göztepe"), when)
+    db_session.commit()
+    rows = [
+        _country(_hl(1, "Premiership", "Celtic", "Rangers", when, score="9 - 9"), "Northern Ireland"),
+        _country(_hl(2, "Premiership", "Celtic", "Rangers", when), "Scotland"),
+        _country(_hl(3, "Premiership", "Unheard Of", "Also Unheard Of", when), "Scotland"),
+    ]
+    by_name = []
+
+    def fetch(url, **kwargs):
+        if "leagueName" not in url:  # 300 matches read, 301 exist
+            other = [_country(_hl(9, "Other League", "X", "Y", when), "Peru")] * 100
+            return {"data": other, "pagination": {"totalCount": 301}}
+        by_name.append(url)
+        found = rows if "leagueName=Premiership" in url else []
+        return {"data": found, "pagination": {"totalCount": len(found)}}
+
+    with patch.object(FootballApiProvider, "fetch_fixtures_by_date", return_value=([], False)), \
+         patch("backend.services.providers.highlightly.fetch_json_with_retry", side_effect=fetch):
+        assert updater.sync_non_fd_date_overlay(db_session, [when.date().isoformat()]) == (0, 1)
+
+    assert (fixture.status, fixture.home_score, fixture.away_score) == ("Finished", 2, 1)
+    assert (db_session.query(Team).count(), db_session.query(Fixture).count()) == (4, 2)
+    # Only a country name seen in the live API is sent: a wrong spelling would return nothing.
+    assert ["countryName=Scotland" in url for url in by_name] == [True, False]
+    assert "countryName" not in by_name[1]
+
+
+def test_moved_match_uses_the_nearest_meeting_only(db_session, monkeypatch):
+    monkeypatch.setenv("HIGHLIGHTLY_API_KEY", "test")
+    tourney = _tournament(db_session, "Scottish Premiership")
+    a, b = _team(db_session, "Celtic"), _team(db_session, "Rangers")
+    first = _fixture(db_session, tourney, a, b, NOW - timedelta(days=90))
+    second = _fixture(db_session, tourney, a, b, NOW - timedelta(days=20))
+    db_session.commit()
+
+    def played(when):
+        row = _country(_hl(1, "Premiership", "Celtic", "Rangers FC", when), "Scotland")
+        with patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[row]), \
+             patch.object(HighlightlyProvider, "fetch_fixtures", return_value=[row]):
+            updater.retry_overdue_results(db_session, now=NOW)
+
+    played(NOW - timedelta(days=50))
+    assert {first.status, second.status} == {"Scheduled"}
+    played(NOW - timedelta(days=18))
+    assert (first.status, second.status) == ("Scheduled", "Finished")
+
+
+def test_large_backlogs_go_first_and_every_other_competition_gets_a_turn():
+    class T:
+        def __init__(self, id_):
+            self.id = id_
+    tournaments = [T(i) for i in range(20)]
+    overdue = {t.id: [None] * (100 + t.id if t.id >= 14 else 1) for t in tournaments}
+    orders = [[t.id for t in updater._retry_order(tournaments, overdue, day)] for day in range(16)]
+    assert all(order[:4] == [19, 18, 17, 16] and sorted(order) == list(range(20)) for order in orders)
+    assert {order[4] for order in orders} == set(range(16))

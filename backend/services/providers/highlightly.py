@@ -26,13 +26,18 @@ LEAGUE_PHASE_NAMES = {
     "UEFA Europa Conference League",
 }
 
-# Highlightly's leagueName does not always match our catalog name.
+# Our name -> Highlightly's leagueName, read from the live API on 2026-12-28.
+LEAGUE_NAMES = {
+    "Belgian Pro League": "Jupiler Pro League",
+    "Scottish Premiership": "Premiership",
+}
+# Other names Highlightly may use, tried after ours.
 SEASON_LEAGUE_ALIASES = {
     "UEFA Conference League": ["UEFA Europa Conference League"],
 }
 
-# Several countries have a "Premier League" or a "Serie A", so the name alone does not
-# identify a national competition. Competitions not listed here have a unique name.
+# The name alone does not identify a national competition: Thailand also has an "FA Cup",
+# and Northern Ireland a "Premiership". Competitions not listed here have a unique name.
 COMPETITION_COUNTRIES = {
     "Premier League": "England",
     "FA Cup": "England",
@@ -75,6 +80,9 @@ COUNTRY_SPELLINGS = {
     "Brazil": {"brazil", "brasil", "br"},
     "Argentina": {"argentina", "ar"},
 }
+# Read from the live API on 2026-12-28, so safe to send as ``countryName``. A spelling
+# Highlightly does not know would return no match at all.
+CONFIRMED_COUNTRY_NAMES = {"Belgium", "England", "Scotland"}
 
 
 def get_highlightly_api_key() -> Optional[str]:
@@ -94,7 +102,25 @@ def _parse_date(raw: Optional[str]):
     return parsed.astimezone(timezone.utc)
 
 
+def catalog_name(league_name: str) -> str:
+    """Our competition name for a Highlightly league name. Check the country too: ``is_foreign_league``."""
+    for ours, theirs in LEAGUE_NAMES.items():
+        if league_name == theirs:
+            return ours
+    for ours, aliases in SEASON_LEAGUE_ALIASES.items():
+        if league_name in aliases:
+            return ours
+    return league_name
+
+
+def date_query_name(competition_name: str) -> str:
+    """The leagueName to send for a date request."""
+    return season_query_names(competition_name)[-1]
+
+
 def season_query_names(competition_name: str) -> list[str]:
+    if competition_name in LEAGUE_NAMES:
+        return [LEAGUE_NAMES[competition_name]]
     names = [competition_name]
     for alias in SEASON_LEAGUE_ALIASES.get(competition_name, []):
         if alias not in names:
@@ -274,6 +300,9 @@ class HighlightlyProvider:
         return matches, incomplete
 
     def _request_page(self, params: dict, label: str) -> tuple[list[dict], Optional[int], bool]:
+        country = COMPETITION_COUNTRIES.get(catalog_name(params.get("leagueName", "")))
+        if country in CONFIRMED_COUNTRY_NAMES:
+            params = {**params, "countryName": country}
         url = f"{BASE_URL}/matches?{urlencode(params)}"
         if self.wait_for_quota:
             rate_limiter.wait_for_slot("highlightly")

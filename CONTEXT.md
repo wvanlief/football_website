@@ -30,7 +30,7 @@
 ## Global API Sync & Quota Management
 - **Single-Call Daily Sync**: Yesterday and today’s scores update via one Football-Data.org matches query (`GET /v4/matches?dateFrom=YESTERDAY&dateTo=TODAY`). The daily fixture overlay also makes one Football-API `/fixtures?date=` call for each date, then queries Highlightly once for the whole date (up to 3 pages of 100 matches) when competitions are absent from that response or it fails or is empty. Only rows of those competitions are applied. If a page is missing, those without a row are asked for by league name.
 - **Live Score Polling**: 15-minute polling during active match windows asks Highlightly once per distinct UTC kickoff date, whatever the number of competitions. One API-Football `/fixtures?live=all` call covers competitions with no row, and all of them when the request fails or a page is missing.
-- **Same-name leagues**: A Highlightly row is matched on league name and country (`COMPETITION_COUNTRIES` in `providers/highlightly.py`), then on team names and kickoff. A "Premier League" row from another country is ignored; a row without a country is accepted.
+- **Same-name leagues**: A Highlightly row is matched on league name and country (`COMPETITION_COUNTRIES` in `providers/highlightly.py`), then on team names and kickoff. A "Premier League" row from another country is ignored; a row without a country is accepted. Leagues that Highlightly names differently are in `LEAGUE_NAMES`. In a seeded league its rows only settle results, and never add clubs or matches.
 
 ## Watchability Gating & Regional Baselines
 - **Regional ELO Baselines**: CONMEBOL clubs (~1600) and MLS (~1500) use regional baselines until custom in-house ELO engine is implemented.
