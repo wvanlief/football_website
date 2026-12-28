@@ -186,3 +186,32 @@ FOOTBALL_DATA_ORG_KEY=your_football_data_org_key
 To prevent unnecessary external HTTP requests:
 * **Club ELO Sync (ClubElo)**: Automatically gated to execute at most once per UTC day by checking the latest `EloHistory` records.
 * **National ELO Sync (eloratings.net)**: Only synced during active international matches.
+
+---
+
+## 5. Production Smoke Tests
+
+`.github/workflows/smoke-tests.yml` checks the live site after each successful production deploy, every day at 06:37 UTC, and by hand. It runs `backend/scripts/smoke_check.py`, which only sends GET requests and needs no token:
+
+* `/`, `/bracket`, `/calendar` and `/recommended` return 200.
+* `/api/fixtures`, `/api/fixtures/recommended`, `/api/fixtures/calendar` and `/api/competitions` return 200 and valid JSON.
+* The feed embedded in `/` is not empty while a tournament is active.
+* No match in that feed, in the Today, Tomorrow and This week lists or in the recommended list is still Scheduled more than 4 hours after kickoff.
+
+Failing checks are retried for 3 minutes, because a deploy may still be starting.
+
+### 5.1 Run It Locally
+```bash
+python backend/scripts/smoke_check.py                         # production
+python backend/scripts/smoke_check.py http://localhost:8000   # a local server
+```
+An old local database fails the last check: its past matches never got a result.
+
+### 5.2 The Alert
+A failing run opens the issue "Production smoke test failing", assigned to the repository owner, or comments on it if it is already open. The next passing run closes it. `backend/scripts/alert_issue.py` does this. Another scheduled check can call it with its own title.
+
+To test the alert, open **Actions > smoke tests > Run workflow** on GitHub:
+1. Enter `https://findfootball.games/wrong` as the site to check. After about 3 minutes the run fails and the issue opens.
+2. Run it again with the field empty. When all checks pass, the issue closes.
+
+GitHub disables a workflow that has a schedule after 60 days without repository activity. Turn it back on from the same page.
