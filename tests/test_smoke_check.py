@@ -123,10 +123,6 @@ def test_homepage_without_the_embedded_feed_fails(site):
     }
 
 
-def _put_in_feed(site, match):
-    site.set_feed([match])
-
-
 def _put_in_group(group):
     def put(site, match):
         grouped = {"today": [], "tomorrow": [], "this_week": [], "finished": []}
@@ -139,7 +135,6 @@ def _put_in_recommended(site, match):
 
 
 UPCOMING_LISTS = pytest.mark.parametrize("put, check", [
-    pytest.param(_put_in_feed, "homepage and its feed", id="embedded feed"),
     pytest.param(_put_in_group("today"), "fixtures API", id="today"),
     pytest.param(_put_in_group("tomorrow"), "fixtures API", id="tomorrow"),
     pytest.param(_put_in_group("this_week"), "fixtures API", id="this week"),
@@ -159,6 +154,12 @@ def test_stale_scheduled_match_fails_in_every_upcoming_list(site, put, check):
 @pytest.mark.parametrize("hours_ago, status", [(3.9, "Scheduled"), (30, "Live"), (30, "Finished")])
 def test_recent_kickoff_or_other_status_passes(site, put, check, hours_ago, status):
     put(site, _match(hours_ago, status))
+    assert smoke_check.run_checks(site.url) == {}
+
+
+def test_past_match_without_a_result_in_the_embedded_feed_passes(site):
+    # The feed keeps 14 past days, and a postponed match stays Scheduled there. The page does not show it.
+    site.set_feed([_match(30), _match(-24)])
     assert smoke_check.run_checks(site.url) == {}
 
 
