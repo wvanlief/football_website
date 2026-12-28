@@ -1,4 +1,5 @@
 import os
+import socket
 import sys
 from pathlib import Path
 import pytest
@@ -20,6 +21,27 @@ os.environ["ADMIN_TOKEN"] = "test-admin-token"
 
 from backend.database import Base, get_db, SessionLocal
 from backend.main import app
+
+_LOCAL_HOSTS = {None, "", "localhost", "127.0.0.1", "::1", "testserver"}
+_real_getaddrinfo = socket.getaddrinfo
+
+
+def _local_only_getaddrinfo(host, *args, **kwargs):
+    name = host.decode() if isinstance(host, bytes) else host
+    if name not in _LOCAL_HOSTS:
+        raise OSError(f"tests must not use the network: blocked a call to {name}")
+    return _real_getaddrinfo(host, *args, **kwargs)
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Fail any lookup of a real host at once, as if the machine were offline.
+
+    A test that forgets to mock a provider would otherwise wait on its timeouts,
+    spend its daily quota, and pass or fail with the provider's uptime.
+    """
+    monkeypatch.setattr(socket, "getaddrinfo", _local_only_getaddrinfo)
+
 
 @pytest.fixture(scope="function")
 def db_session():
