@@ -81,7 +81,9 @@ python -m pytest -ra
 ```
 Install [Node.js](https://nodejs.org) too: many frontend tests run `node` and skip without it. Tests that compare against the local `football_games.db` replica skip when that file is absent.
 
-**CI**: `.github/workflows/tests.yml` runs the same suite on every pull request and on every push to `main`, with Node and a throwaway Postgres for the tests that need `TEST_POSTGRES_URL`. A failing run only blocks a merge once the `tests` check is set as required in the branch protection of `main`; until then it is a warning.
+**CI**: `.github/workflows/tests.yml` runs the same suite on every pull request and on every push to `main`, with Node and a throwaway Postgres for the tests that need `TEST_POSTGRES_URL`. The `tests` check is required on `main`, so a failing run blocks the merge.
+
+**Production**: `.github/workflows/smoke-tests.yml` checks the live site after each deploy and once a day, and opens an issue when a check fails. See [docs/wiki.md](docs/wiki.md#5-production-smoke-tests).
 
 ---
 

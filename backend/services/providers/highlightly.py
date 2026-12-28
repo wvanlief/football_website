@@ -26,20 +26,63 @@ LEAGUE_PHASE_NAMES = {
     "UEFA Europa Conference League",
 }
 
-# Catalog name -> Highlightly's (leagueName, country name), read from the live API
-# on 2026-12-28. The country matters: Thailand also has an "FA Cup", and New Zealand
-# and Northern Ireland also have a "Premiership".
-LEAGUES_BY_COUNTRY = {
-    "Belgian Pro League": ("Jupiler Pro League", "Belgium"),
-    "Scottish Premiership": ("Premiership", "Scotland"),
-    "FA Cup": ("FA Cup", "England"),
+# Our name -> Highlightly's leagueName, read from the live API on 2026-12-28.
+LEAGUE_NAMES = {
+    "Belgian Pro League": "Jupiler Pro League",
+    "Scottish Premiership": "Premiership",
 }
-_COUNTRY_BY_LEAGUE_NAME = {name: country for name, country in LEAGUES_BY_COUNTRY.values()}
-
-# Highlightly's leagueName does not always match our catalog name.
+# Other names Highlightly may use, tried after ours.
 SEASON_LEAGUE_ALIASES = {
     "UEFA Conference League": ["UEFA Europa Conference League"],
 }
+
+# The name alone does not identify a national competition: Thailand also has an "FA Cup",
+# and Northern Ireland a "Premiership". Competitions not listed here have a unique name.
+COMPETITION_COUNTRIES = {
+    "Premier League": "England",
+    "FA Cup": "England",
+    "EFL Cup": "England",
+    "La Liga": "Spain",
+    "Copa del Rey": "Spain",
+    "Serie A": "Italy",
+    "Coppa Italia": "Italy",
+    "Bundesliga": "Germany",
+    "DFB Pokal": "Germany",
+    "Ligue 1": "France",
+    "Coupe de France": "France",
+    "Eredivisie": "Netherlands",
+    "KNVB Beker": "Netherlands",
+    "Primeira Liga": "Portugal",
+    "Taça de Portugal": "Portugal",
+    "Scottish Premiership": "Scotland",
+    "Belgian Pro League": "Belgium",
+    "Süper Lig": "Turkey",
+    "Major League Soccer": "USA",
+    "US Open Cup": "USA",
+    "Brasileirão Série A": "Brazil",
+    "Copa do Brasil": "Brazil",
+    "Liga Profesional Argentina": "Argentina",
+    "Copa Argentina": "Argentina",
+}
+# A match carries ``country: {code, name}``; the code is ISO 3166. Either one is enough.
+COUNTRY_SPELLINGS = {
+    "England": {"england", "gb-eng"},
+    "Spain": {"spain", "es"},
+    "Italy": {"italy", "it"},
+    "Germany": {"germany", "de"},
+    "France": {"france", "fr"},
+    "Netherlands": {"netherlands", "the netherlands", "holland", "nl"},
+    "Portugal": {"portugal", "pt"},
+    "Scotland": {"scotland", "gb-sct"},
+    "Belgium": {"belgium", "be"},
+    "Turkey": {"turkey", "türkiye", "turkiye", "tr"},
+    "USA": {"usa", "united states", "united states of america", "us"},
+    "Brazil": {"brazil", "brasil", "br"},
+    "Argentina": {"argentina", "ar"},
+}
+# Read from the live API on 2026-12-28, so safe to send as ``countryName``. A spelling
+# Highlightly does not know would return no match at all.
+CONFIRMED_COUNTRY_NAMES = {"Belgium", "England", "Scotland"}
 
 
 def get_highlightly_api_key() -> Optional[str]:
@@ -59,11 +102,11 @@ def _parse_date(raw: Optional[str]):
     return parsed.astimezone(timezone.utc)
 
 
-def catalog_name(league_name: Optional[str], country: Optional[str]) -> Optional[str]:
-    """Our competition name for a Highlightly league, or None when its country is another one."""
-    for ours, (theirs, expected) in LEAGUES_BY_COUNTRY.items():
+def catalog_name(league_name: str) -> str:
+    """Our competition name for a Highlightly league name. Check the country too: ``is_foreign_league``."""
+    for ours, theirs in LEAGUE_NAMES.items():
         if league_name == theirs:
-            return ours if country in (None, expected) else None
+            return ours
     for ours, aliases in SEASON_LEAGUE_ALIASES.items():
         if league_name in aliases:
             return ours
@@ -75,14 +118,9 @@ def date_query_name(competition_name: str) -> str:
     return season_query_names(competition_name)[-1]
 
 
-def country_name(item: dict) -> Optional[str]:
-    country = item.get("country")
-    return country.get("name") if isinstance(country, dict) else None
-
-
 def season_query_names(competition_name: str) -> list[str]:
-    if competition_name in LEAGUES_BY_COUNTRY:
-        return [LEAGUES_BY_COUNTRY[competition_name][0]]
+    if competition_name in LEAGUE_NAMES:
+        return [LEAGUE_NAMES[competition_name]]
     names = [competition_name]
     for alias in SEASON_LEAGUE_ALIASES.get(competition_name, []):
         if alias not in names:
@@ -95,6 +133,21 @@ def _league_name(item: dict) -> str:
     if isinstance(league, dict):
         return league.get("name") or ""
     return league or ""
+
+
+def _country(item: dict) -> list[str]:
+    """The name and code of the match's country, whichever are given."""
+    country = item.get("country")
+    values = [country.get("name"), country.get("code")] if isinstance(country, dict) else [country]
+    return [value.strip() for value in values if isinstance(value, str) and value.strip()]
+
+
+def is_foreign_league(competition_name: str, country: list[str]) -> bool:
+    """True when a match of that name belongs to another country. An unknown country is not foreign."""
+    expected = COMPETITION_COUNTRIES.get(competition_name)
+    if not expected or not country:
+        return False
+    return COUNTRY_SPELLINGS[expected].isdisjoint(value.casefold() for value in country)
 
 
 def _team_name(item: dict, flat_key: str, nested_key: str) -> tuple[str, Optional[object]]:
@@ -159,7 +212,7 @@ def live_score_fields(item: dict) -> Optional[dict]:
         "home_score": home_score,
         "away_score": away_score,
         "league_name": _league_name(item),
-        "country": country_name(item),
+        "country": _country(item),
     }
 
 
@@ -172,6 +225,8 @@ class HighlightlyProvider:
         # Background jobs wait out the minute quota instead of dropping the request.
         self.wait_for_quota = wait_for_quota
         self.team_resolver = team_resolver or TeamResolver()
+        # True when the last date query failed or left a page unread.
+        self.last_request_incomplete = False
 
     def fetch_fixtures(self, competition_name: str, season: int, league_id: Optional[int] = None) -> list[dict]:
         """One or more ``GET /matches?leagueName=&season=`` pages. ``league_id`` is unused."""
@@ -180,14 +235,17 @@ class HighlightlyProvider:
             print(f"Highlightly: HIGHLIGHTLY_API_KEY is not set; skipping {competition_name}.")
             return []
         for league_name in season_query_names(competition_name):
-            rows, failed = self._collect_pages(
+            rows, incomplete = self._collect_pages(
                 {"leagueName": league_name, "season": season},
                 MAX_SEASON_PAGES,
                 f"{competition_name} season {season} ({league_name})",
             )
-            if rows:
-                return rows
-            if failed:
+            ours = [row for row in rows if not is_foreign_league(competition_name, _country(row))]
+            if len(ours) < len(rows):
+                print(f"Highlightly: ignored {len(rows) - len(ours)} {league_name} matches of other countries.")
+            if ours:
+                return ours
+            if incomplete:
                 return []
         print(f"Highlightly: no season fixtures for {competition_name} season {season}.")
         return []
@@ -197,16 +255,23 @@ class HighlightlyProvider:
         match_date: str,
         league_name: Optional[str] = None,
     ) -> list[dict]:
+        """Every match of a UTC date, or only those of ``league_name``.
+
+        ``last_request_incomplete`` then tells whether a page is missing.
+        """
+        self.last_request_incomplete = not self.api_key
         if not self.api_key:
             return []
         params = {"date": match_date}
         if league_name:
             params["leagueName"] = league_name
-        rows, _failed = self._collect_pages(params, MAX_PAGES, f"date {match_date}")
+        rows, self.last_request_incomplete = self._collect_pages(
+            params, MAX_PAGES, f"date {match_date}"
+        )
         return rows
 
     def _collect_pages(self, base_params: dict, max_pages: int, label: str) -> tuple[list[dict], bool]:
-        """Return ``(matches, failed)``. ``failed`` is a transport or HTTP error."""
+        """Return ``(matches, incomplete)``. ``incomplete`` means a page failed or was not read."""
         matches: list[dict] = []
         offset = 0
         total = None
@@ -225,13 +290,18 @@ class HighlightlyProvider:
                 break
             if len(page) < PAGE_LIMIT:
                 break
-        if total is not None and offset < int(total):
-            print(f"Highlightly: stopped at {len(matches)} of {total} for {label}.")
-        return matches, False
+        if total is None:
+            # Full pages up to the limit: more probably follow.
+            incomplete = len(matches) >= max_pages * PAGE_LIMIT
+        else:
+            incomplete = len(matches) < int(total)
+        if incomplete:
+            print(f"Highlightly: stopped at {len(matches)} of {total or 'an unknown total'} for {label}.")
+        return matches, incomplete
 
     def _request_page(self, params: dict, label: str) -> tuple[list[dict], Optional[int], bool]:
-        country = _COUNTRY_BY_LEAGUE_NAME.get(params.get("leagueName"))
-        if country:
+        country = COMPETITION_COUNTRIES.get(catalog_name(params.get("leagueName", "")))
+        if country in CONFIRMED_COUNTRY_NAMES:
             params = {**params, "countryName": country}
         url = f"{BASE_URL}/matches?{urlencode(params)}"
         if self.wait_for_quota:
@@ -252,15 +322,16 @@ class HighlightlyProvider:
             return [], None, True
         if not isinstance(payload, dict):
             return [], None, True
-        page = payload.get("data") or []
-        if not isinstance(page, list):
-            return [], None, True
+        page = payload.get("data")
         total = (payload.get("pagination") or {}).get("totalCount")
         if not page:
             plan = payload.get("plan") if isinstance(payload.get("plan"), dict) else None
             detail = payload.get("errors") or payload.get("error") or (plan or {}).get("message")
             if detail:
                 print(f"Highlightly: no matches for {label} ({detail}).")
+        # A request blocked by our own quota, or an error body, has no "data" list.
+        if not isinstance(page, list):
+            return [], None, True
         return page, total, False
 
     def normalize_fixture_payload(

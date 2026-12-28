@@ -53,7 +53,7 @@ def test_live_poll_queries_distinct_kickoff_dates_and_preserves_fallback(db_sess
             if miss == "error":
                 raise RuntimeError("provider unavailable")
             return []
-        return [_hl(f.id, f.date_utc, league_name, f.home_team.name, f.away_team.name,
+        return [_hl(f.id, f.date_utc, "Premier League", f.home_team.name, f.away_team.name,
                     "Second half", "2-1") for f in fixtures if f.date_utc.date().isoformat() == date]
 
     def fallback(self):
@@ -64,7 +64,7 @@ def test_live_poll_queries_distinct_kickoff_dates_and_preserves_fallback(db_sess
     monkeypatch.setattr(HighlightlyProvider, "fetch_matches_by_date", fetch)
     monkeypatch.setattr(FootballApiProvider, "fetch_live_fixtures", fallback)
     assert updater.sync_global_live_scores(db_session) == (3, 0)
-    assert calls == [("2026-10-03", "Premier League"), ("2026-10-04", "Premier League")]
+    assert calls == [("2026-10-03", None), ("2026-10-04", None)]
     assert len(fallback_calls) == int(miss is not None)
     assert all((f.status, f.home_score, f.away_score) == ("Live", 2, 1) for f in fixtures)
 
@@ -253,7 +253,7 @@ def test_highlightly_second_half_updates_fd_fixture_and_patches_score_only(
     assert result["fixtures_updated_live"] == 1
     assert result["fixtures_finished"] == 0
     assert len(calls) == 1
-    assert "leagueName=Premier+League" in calls[0]
+    assert "leagueName" not in calls[0]
     assert "live=all" not in calls[0]
     assert "football-data.org" not in calls[0]
 
@@ -386,13 +386,11 @@ def test_api_football_fallback_covers_highlightly_miss_and_ignores_unknown_leagu
 
     def fetch(url, headers=None, **kwargs):
         calls.append(url)
-        if "highlightly.net" in url and "Premier+League" in url:
+        if "highlightly.net" in url:
             return {
                 "data": [_hl(1, pl_kickoff, "Premier League", "Arsenal", "Chelsea", "Second half", "2-1")],
                 "pagination": {"totalCount": 1},
             }
-        if "highlightly.net" in url and "La+Liga" in url:
-            raise RuntimeError("highlightly down")
         if "live=all" in url:
             assert kwargs.get("use_cache") is False
             assert kwargs.get("provider") == "football_api"
@@ -412,7 +410,7 @@ def test_api_football_fallback_covers_highlightly_miss_and_ignores_unknown_leagu
     assert [url for url in calls if "live=all" in url] == [
         "https://v3.football.api-sports.io/fixtures?live=all"
     ]
-    assert sum("highlightly.net" in url for url in calls) == 2
+    assert sum("highlightly.net" in url for url in calls) == 1
     assert not any("football-data.org" in url for url in calls)
 
     db_session.refresh(pl_fixture)
@@ -442,34 +440,193 @@ def test_live_poll_includes_mapped_leagues_and_conference_alias(db_session, monk
 
     def fetch(url, headers=None, **kwargs):
         calls.append(url)
-        if "Premier+League" in url:
-            return {
-                "data": [_hl(1, pl_kickoff, "Premier League", "Arsenal", "Chelsea", "First half", "1-0")],
-                "pagination": {"totalCount": 1},
-            }
-        if "UEFA+Europa+Conference+League" in url:
-            return {
-                "data": [_hl(
-                    2, conf_kickoff, "UEFA Europa Conference League",
-                    "Fiorentina", "Real Betis", "Second half", "0-1",
-                )],
-                "pagination": {"totalCount": 1},
-            }
-        raise AssertionError(url)
+        return {
+            "data": [
+                _hl(1, pl_kickoff, "Premier League", "Arsenal", "Chelsea", "First half", "1-0"),
+                _hl(2, conf_kickoff, "UEFA Europa Conference League",
+                    "Fiorentina", "Real Betis", "Second half", "0-1"),
+            ],
+            "pagination": {"totalCount": 2},
+        }
 
     _install_fetch(monkeypatch, fetch)
     result = update_live_scores(db_session, force=False)
 
     assert result["fixtures_updated_live"] == 2
-    assert len(calls) == 2
-    assert any("leagueName=Premier+League" in url for url in calls)
-    assert any("leagueName=UEFA+Europa+Conference+League" in url for url in calls)
+    assert len(calls) == 1
     db_session.refresh(pl_fixture)
     db_session.refresh(conf_fixture)
     assert (pl_fixture.status, pl_fixture.home_score, pl_fixture.away_score) == ("Live", 1, 0)
     assert (conf_fixture.status, conf_fixture.home_score, conf_fixture.away_score) == ("Live", 0, 1)
     assert pl_fixture.api_id == "fd_39"
     assert conf_fixture.api_id == "fd_848"
+
+
+# --- one Highlightly query per date (#257) ---------------------------------
+
+def _serve(monkeypatch, pages, live_all=(), total=None):
+    """Serve Highlightly ``pages`` by offset (an exception is raised) and one live=all body. Returns the URLs."""
+    _keys(monkeypatch)
+    calls = []
+
+    def fetch(url, headers=None, **kwargs):
+        calls.append(url)
+        if "live=all" in url:
+            return {"response": list(live_all)}
+        assert "leagueName" not in url
+        page = pages[int(url.rsplit("offset=", 1)[1]) // 100]
+        if isinstance(page, Exception):
+            raise page
+        if isinstance(page, dict):
+            return page
+        count = sum(len(p) for p in pages if isinstance(p, list))
+        return {"data": page, "pagination": {"totalCount": total or count}}
+
+    _install_fetch(monkeypatch, fetch)
+    return calls
+
+
+def _filler(count, kickoff):
+    return [_hl(90000 + i, kickoff, "Other League", f"X{i}", f"Y{i}", "Second half", "0-0") for i in range(count)]
+
+
+def _two_matches(db):
+    """One Premier League and one Serie A match in the live window, on the same date."""
+    fixtures = []
+    kickoff = datetime.now(timezone.utc) - timedelta(minutes=30)
+    for name, league_id, home, away in [
+        ("Premier League", 39, "Arsenal", "Chelsea"), ("Serie A", 135, "Juventus", "Inter"),
+    ]:
+        _comp, tourney = _competition(db, name, api_league_id=league_id)
+        fixture, _ = _fixture(db, tourney, *_pair(db, home, away), api_id=f"fd_{league_id}")
+        fixture.date_utc = kickoff
+        fixtures.append(fixture)
+    db.commit()
+    return (*fixtures, kickoff)
+
+
+def _state(fixture):
+    return fixture.status, fixture.home_score, fixture.away_score
+
+
+def test_live_competitions_of_one_date_share_one_highlightly_call(db_session, monkeypatch):
+    epl, serie_a, kickoff = _two_matches(db_session)
+    calls = _serve(monkeypatch, [[
+        _hl(1, kickoff, "Premier League", "Arsenal", "Chelsea", "Second half", "2-1"),
+        _hl(2, kickoff, "Serie A", "Juventus", "Inter", "First half", "0-1"),
+    ]])
+
+    assert updater.sync_global_live_scores(db_session) == (2, 0)
+    assert len(calls) == 1
+    assert f"date={kickoff.date().isoformat()}&" in calls[0]
+    assert (_state(epl), _state(serie_a)) == (("Live", 2, 1), ("Live", 0, 1))
+
+
+def test_live_reads_the_second_page_of_a_busy_day(db_session, monkeypatch):
+    epl, serie_a, kickoff = _two_matches(db_session)
+    calls = _serve(monkeypatch, [
+        [_hl(1, kickoff, "Premier League", "Arsenal", "Chelsea", "Second half", "2-1")] + _filler(99, kickoff),
+        [_hl(2, kickoff, "Serie A", "Juventus", "Inter", "First half", "0-1")],
+    ])
+
+    assert updater.sync_global_live_scores(db_session) == (2, 0)
+    assert [url.rsplit("&", 1)[1] for url in calls] == ["offset=0", "offset=100"]
+    assert (_state(epl), _state(serie_a)) == (("Live", 2, 1), ("Live", 0, 1))
+
+
+def test_live_finds_leagues_under_highlightlys_own_names(db_session, monkeypatch, capsys):
+    """The whole-date answer says "Jupiler Pro League" and "Premiership"; Northern Ireland has a "Premiership" too."""
+    kickoff = datetime.now(timezone.utc) - timedelta(minutes=30)
+    fixtures = []
+    for name, league_id, home, away in [
+        ("Belgian Pro League", 144, "Genk", "Gent"), ("Scottish Premiership", 179, "Celtic", "Rangers"),
+    ]:
+        _comp, tourney = _competition(db_session, name, api_league_id=league_id)
+        fixture, _ = _fixture(db_session, tourney, *_pair(db_session, home, away))
+        fixture.date_utc = kickoff
+        fixtures.append(fixture)
+    db_session.commit()
+
+    def row(match_id, league, country, home, away, score):
+        return {**_hl(match_id, kickoff, league, home, away, "Second half", score), "country": {"name": country}}
+
+    calls = _serve(monkeypatch, [[
+        row(1, "Premiership", "Northern Ireland", "Celtic", "Rangers", "9-9"),
+        row(2, "Jupiler Pro League", "Belgium", "Genk", "Gent", "1-0"),
+        row(3, "Premiership", "Scotland", "Celtic", "Rangers", "2-1"),
+    ]])
+    assert updater.sync_global_live_scores(db_session) == (2, 0)
+    assert len(calls) == 1
+    assert [_state(f) for f in fixtures] == [("Live", 1, 0), ("Live", 2, 1)]
+    assert "Premiership (Northern Ireland)" in capsys.readouterr().out
+
+
+def test_live_never_applies_a_same_name_league_of_another_country(db_session, monkeypatch, capsys):
+    epl, serie_a, kickoff = _two_matches(db_session)
+    ghana = _hl(1, kickoff, "Premier League", "Arsenal", "Chelsea", "Second half", "5-0")
+    ghana["country"] = {"code": "GH", "name": "Ghana"}
+    italy = _hl(2, kickoff, "Serie A", "Juventus", "Inter", "First half", "0-1")
+    italy["country"] = {"code": "IT", "name": "Italy"}
+    brazil = _hl(3, kickoff, "Serie A", "Juventus", "Inter", "Second half", "4-4")
+    brazil["country"] = {"code": "BR", "name": "Brazil"}
+    calls = _serve(monkeypatch, [[ghana, italy, brazil]], live_all=[
+        _fa(7, kickoff, 570, "Premier League", "Arsenal", "Chelsea", "2H", 6, 0),
+    ])
+
+    assert updater.sync_global_live_scores(db_session) == (1, 0)
+    assert _state(epl) == ("Scheduled", None, None)
+    assert _state(serie_a) == ("Live", 0, 1)
+    # Only a foreign row came back for the Premier League, so API-Football is tried once.
+    assert [("live=all" in url) for url in calls] == [False, True]
+    assert "Premier League (Ghana), Serie A (Brazil)." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("second_page", [RuntimeError("highlightly down"), {}], ids=["error", "quota"])
+def test_live_failed_page_keeps_the_first_page_and_tries_api_football(db_session, monkeypatch, second_page):
+    epl, serie_a, kickoff = _two_matches(db_session)
+    calls = _serve(monkeypatch, [
+        [_hl(1, kickoff, "Premier League", "Arsenal", "Chelsea", "Second half", "2-1")] + _filler(99, kickoff),
+        second_page,
+    ], total=150, live_all=[_fa(60, kickoff, 135, "Serie A", "Juventus", "Inter", "2H", 1, 1)])
+
+    assert updater.sync_global_live_scores(db_session) == (2, 0)
+    assert sum("live=all" in url for url in calls) == 1
+    assert (_state(epl), _state(serie_a)) == (("Live", 2, 1), ("Live", 1, 1))
+
+
+def test_live_day_cut_at_the_page_limit_is_completed_by_api_football(db_session, monkeypatch):
+    epl, serie_a, kickoff = _two_matches(db_session)
+    unread, _ = _fixture(db_session, epl.tournament, *_pair(db_session, "Leeds", "Hull"), api_id="fd_1")
+    unread.date_utc = kickoff
+    db_session.commit()
+    calls = _serve(monkeypatch, [
+        [_hl(1, kickoff, "Premier League", "Arsenal", "Chelsea", "Finished", "3-1")] + _filler(99, kickoff),
+        _filler(100, kickoff),
+        _filler(100, kickoff),
+    ], total=412, live_all=[
+        _fa(50, kickoff, 39, "Premier League", "Arsenal", "Chelsea", "2H", 2, 1),
+        _fa(51, kickoff, 39, "Premier League", "Leeds", "Hull", "2H", 0, 2),
+        _fa(60, kickoff, 135, "Serie A", "Juventus", "Inter", "2H", 1, 1),
+    ])
+
+    assert updater.sync_global_live_scores(db_session) == (2, 1)
+    assert sum("highlightly.net" in url for url in calls) == 3
+    assert sum("live=all" in url for url in calls) == 1
+    # A competition can be cut in two, so one with rows is completed too. The
+    # final score already read is not turned back into an older live one.
+    assert (_state(epl), _state(unread), _state(serie_a)) == (
+        ("Finished", 3, 1), ("Live", 0, 2), ("Live", 1, 1),
+    )
+
+
+def test_live_empty_window_makes_no_request(db_session, monkeypatch):
+    epl, serie_a, _kickoff = _two_matches(db_session)
+    epl.date_utc = serie_a.date_utc = datetime.now(timezone.utc) + timedelta(days=5)
+    db_session.commit()
+    calls = _serve(monkeypatch, [])
+
+    assert updater.sync_global_live_scores(db_session) == (0, 0)
+    assert calls == []
 
 
 def test_quiet_window_makes_no_provider_call(db_session, monkeypatch):

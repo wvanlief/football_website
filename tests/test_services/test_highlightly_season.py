@@ -74,6 +74,30 @@ def test_highlightly_conference_league_uses_alias_after_empty_catalog_name(monke
     assert any("leagueName=UEFA+Europa+Conference+League" in url for url in calls)
 
 
+def test_highlightly_season_leaves_out_same_name_cups_of_other_countries(monkeypatch):
+    """Production stored Scottish, Thai, Malaysian, Omani and Chinese cup ties as the English FA Cup."""
+    def _cup_tie(match_id, country, home, away):
+        return {
+            **UEL_MATCH, "id": match_id, "league": {"name": "FA Cup"}, "country": country,
+            "homeTeam": {"id": match_id * 10, "name": home}, "awayTeam": {"id": match_id * 10 + 1, "name": away},
+        }
+
+    english = _cup_tie(1, {"code": "GB-ENG", "name": "England"}, "Wigan", "Barnsley")
+    foreign = [
+        _cup_tie(2, {"code": "GB-SCT", "name": "Scotland"}, "Elgin City", "Partick"),
+        _cup_tie(3, {"code": "TH", "name": "Thailand"}, "Warin Chamrap", "Romklao United"),
+    ]
+    data = [foreign[0], english, foreign[1]]
+    monkeypatch.setattr(
+        "backend.services.providers.highlightly.fetch_json_with_retry",
+        lambda url, **kwargs: {"data": data, "pagination": {"totalCount": len(data), "offset": 0, "limit": 100}},
+    )
+    provider = HighlightlyProvider(api_key="hl-key")
+    assert provider.fetch_fixtures("FA Cup", 2026) == [english]
+    data = foreign
+    assert provider.fetch_fixtures("FA Cup", 2026) == []
+
+
 def test_engine_uses_highlightly_for_uel_and_skips_thesportsdb(db_session):
     fd = MagicMock()
     fd.fetch_fixtures.return_value = []
