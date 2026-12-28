@@ -3,9 +3,10 @@ from typing import NamedTuple
 from dotenv import load_dotenv
 load_dotenv()
 
-from sqlalchemy import create_engine, Column, Integer, String, Float, ForeignKey, DateTime, Boolean, UniqueConstraint
+from sqlalchemy import create_engine, inspect, Column, Integer, String, Float, ForeignKey, DateTime, Boolean, UniqueConstraint
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 
+# The one place that picks the database: the app, predeploy.py and alembic/env.py all use it.
 DATABASE_URL = os.getenv("DATABASE_PUBLIC_URL") or os.getenv("DATABASE_URL", "sqlite:///./football_games.db")
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
@@ -298,10 +299,27 @@ class ExternalCompetitionMapping(Base):
     
     competition = relationship("Competition", back_populates="external_mappings")
 
-def init_db():
-    # Schema changes are managed via Alembic migrations.
-    # We still run create_all to ensure simple initializations (e.g. in tests) succeed.
-    Base.metadata.create_all(bind=engine)
+def check_schema():
+    """Check at startup that the migrations have run. Only migrations change the schema.
+
+    A missing table stops the app. A missing column is printed as a warning,
+    because it breaks only the pages that read that table.
+    """
+    found = {table: {c["name"] for c in columns} for (_, table), columns in inspect(engine).get_multi_columns().items()}
+    fix = "Run `python predeploy.py` to create or update the schema, then start the app again."
+
+    missing_tables = sorted(Base.metadata.tables.keys() - found.keys())
+    if missing_tables:
+        raise RuntimeError(f"The database is missing these tables: {', '.join(missing_tables)}. {fix}")
+
+    missing_columns = [
+        f"{table.name}.{column.name}"
+        for table in Base.metadata.sorted_tables
+        for column in table.columns
+        if column.name not in found[table.name]
+    ]
+    if missing_columns:
+        print(f"WARNING: the database is missing these columns: {', '.join(missing_columns)}. {fix}")
 
 def get_db():
     db = SessionLocal()

@@ -64,6 +64,7 @@ def test_lifespan_skips_feed_warm_while_testing(monkeypatch):
 
 def test_lifespan_warms_a_missing_cache_outside_tests(monkeypatch):
     monkeypatch.setenv("TESTING", "False")
+    monkeypatch.setattr("backend.main.check_schema", lambda: None)
     calls = []
 
     class _Session:
@@ -87,6 +88,7 @@ def test_lifespan_warms_a_missing_cache_outside_tests(monkeypatch):
 
 def test_lifespan_keeps_a_zero_fixture_cache(monkeypatch):
     monkeypatch.setenv("TESTING", "False")
+    monkeypatch.setattr("backend.main.check_schema", lambda: None)
     calls = []
 
     class _Session:
@@ -113,6 +115,7 @@ def test_lifespan_keeps_a_zero_fixture_cache(monkeypatch):
 
 def test_lifespan_still_starts_when_feed_warm_fails(monkeypatch):
     monkeypatch.setenv("TESTING", "False")
+    monkeypatch.setattr("backend.main.check_schema", lambda: None)
     closed = []
 
     class _Session:

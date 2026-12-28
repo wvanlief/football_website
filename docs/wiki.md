@@ -58,6 +58,8 @@ To create the database or upgrade it to the latest schema, run:
 ```bash
 python predeploy.py
 ```
+The app never creates or changes tables. At startup it stops if a table is missing and prints a warning if a column is missing.
+
 The `Procfile` runs the same script before the app, so a non-zero exit stops the deploy. The app, this script and Alembic all use the URL that `backend/database.py` resolves: `DATABASE_PUBLIC_URL`, then `DATABASE_URL`, then the local SQLite file. What happens depends on the database:
 
 | Database | Action |

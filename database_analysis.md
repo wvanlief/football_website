@@ -83,6 +83,7 @@ erDiagram
 4. **No Schema Versioning (Migrations):**
    - The database is initialized using `Base.metadata.create_all(bind=engine)` on server startup.
    - There is no migration engine (such as Alembic). If you want to add or modify a column, you must drop the database and re-seed it (wiping out any user preferences, custom simulation logs, etc.).
+   - *Since resolved:* Alembic manages the schema, and startup no longer calls `create_all`. See section 2 of `docs/wiki.md`.
 
 ### 3.2 Is the Database Scalable?
 **No, both the file database choice and query logic are non-scalable.**

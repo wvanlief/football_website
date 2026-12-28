@@ -12,7 +12,9 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from alembic.autogenerate import compare_metadata
 from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
@@ -116,6 +118,14 @@ def test_upgrade_head_has_every_column_the_models_declare(head_db):
     }
     assert sorted(set(Base.metadata.tables) - set(migrated)) == []
     assert {table: cols for table, cols in missing.items() if cols} == {}
+
+
+def test_migrations_and_models_describe_the_same_schema(head_db):
+    """Nothing calls create_all at startup any more, so a model change needs its migration."""
+    engine = create_engine(_url(head_db))
+    with engine.connect() as db:
+        assert compare_metadata(MigrationContext.configure(db), Base.metadata) == []
+    engine.dispose()
 
 
 def test_upgrade_keeps_logo_url_that_create_all_already_added(tmp_path):

@@ -18,6 +18,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 
 import predeploy
+from backend import database
 from backend.database import Base
 
 SERVER_URL = os.getenv("TEST_POSTGRES_URL", "").replace("postgres://", "postgresql://", 1)
@@ -78,12 +79,14 @@ def _schema(engine) -> dict:
         return predeploy.describe_schema(connection)
 
 
-def test_fresh_database_is_upgraded_to_head(postgres):
+def test_fresh_database_is_upgraded_to_head(postgres, monkeypatch):
     code, output = _predeploy(postgres)
 
     assert code == 0, output
     assert _version(postgres) == HEAD
     assert _schema(postgres) == predeploy.expected_schema(SCRIPT, HEAD)
+    monkeypatch.setattr(database, "engine", postgres)
+    database.check_schema()
 
 
 @pytest.mark.parametrize("revision", [FIRST, HEAD])
