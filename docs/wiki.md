@@ -54,10 +54,25 @@ Models tournament bracket graphs dynamically to map knockout bracket progression
 All schema changes must be versioned and migrated via Alembic.
 
 ### 2.1 Applying Migrations
-To upgrade the database to the latest schema, run:
+To create the database or upgrade it to the latest schema, run:
 ```bash
-python -m alembic upgrade head
+python predeploy.py
 ```
+The app never creates or changes tables. At startup it stops if a table is missing and prints a warning if a column is missing.
+
+The `Procfile` runs the same script before the app, so a non-zero exit stops the deploy. The app, this script and Alembic all use the URL that `backend/database.py` resolves: `DATABASE_PUBLIC_URL`, then `DATABASE_URL`, then the local SQLite file. What happens depends on the database:
+
+| Database | Action |
+| :--- | :--- |
+| Tracked by Alembic (production) | Upgrade to head |
+| Empty | Upgrade to head |
+| Not tracked, schema equal to head | Stamp head |
+| Not tracked, schema equal to the first revision | Stamp that revision, then upgrade to head |
+| Not tracked, any other schema | Stop, list the differences, change nothing |
+
+The comparison covers tables, columns, column type families, nullability, primary keys, unique rules and foreign keys. It ignores server defaults, index and constraint names, and non-unique indexes.
+
+On PostgreSQL the script holds an advisory lock, so two containers that start together migrate one after the other. A container that waits longer than `PREDEPLOY_LOCK_TIMEOUT` seconds (default 120) fails.
 
 ### 2.2 SQLite Batch Migration Notice
 Due to SQLite's structural constraints (lack of direct support for `ALTER COLUMN`, dropping indexes, or adding constraints on existing tables), all migration revisions modifying constraints or column nullability must use Alembic's `batch_alter_table` context:
@@ -66,7 +81,14 @@ with op.batch_alter_table('teams', schema=None) as batch_op:
     batch_op.drop_index('ix_teams_name')
     batch_op.create_index('ix_teams_name', ['name'], unique=False)
 ```
-Do not apply plain `op.alter_column` or `op.drop_constraint` statements to SQLite tables directly.
+Do not apply plain `op.alter_column` or `op.drop_constraint` statements to SQLite tables directly. `python -m alembic revision --autogenerate` drafts migrations in this form.
+
+### 2.3 Downgrades
+Restore a backup rather than downgrade production. Two downgrades restore rules that newer data can break, so they count the offending rows and refuse before changing anything:
+* `4375071e371a` refuses while a fixture has no home or away team.
+* `4bb60ab74106` refuses while two teams share a name, or two fixtures share an `api_id`.
+
+A command that goes back several revisions is a single transaction on PostgreSQL, so a refusal undoes all of it. On SQLite the revisions before the refusal stay downgraded.
 
 ---
 

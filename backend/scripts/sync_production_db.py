@@ -1,11 +1,13 @@
 import sys
-import os
-from dotenv import load_dotenv
+from pathlib import Path
 
-load_dotenv()
+from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import create_engine, MetaData, text
+from backend.database import Base, DATABASE_URL
 
-from sqlalchemy import create_engine, MetaData
-from backend.database import Base
+ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 def sync_production_db(prod_url: str, local_url: str = "sqlite:///./football_games.db"):
     if prod_url.startswith("postgres://"):
@@ -27,6 +29,11 @@ def sync_production_db(prod_url: str, local_url: str = "sqlite:///./football_gam
     print("Re-creating local schema...")
     Base.metadata.drop_all(bind=local_engine)
     Base.metadata.create_all(bind=local_engine)
+    # The new schema is at head, whatever revision the old local copy was at. Stamp this
+    # connection directly: `alembic stamp` would use DATABASE_URL, which can be production here.
+    with local_engine.begin() as local_conn:
+        local_conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+        MigrationContext.configure(local_conn).stamp(ScriptDirectory.from_config(Config(str(ALEMBIC_INI))), "head")
 
     total_records = 0
 
@@ -53,9 +60,7 @@ def sync_production_db(prod_url: str, local_url: str = "sqlite:///./football_gam
     print(f"\n[COMPLETE] Sync complete! Total {total_records} records copied into local database ('{local_url}').")
 
 if __name__ == "__main__":
-    prod_db_url = os.getenv("DATABASE_PUBLIC_URL") or os.getenv("DATABASE_URL")
-    if len(sys.argv) > 1:
-        prod_db_url = sys.argv[1]
+    prod_db_url = sys.argv[1] if len(sys.argv) > 1 else DATABASE_URL
 
     if not prod_db_url or prod_db_url.startswith("sqlite"):
         print("Usage: python -m backend.scripts.sync_production_db <DATABASE_PUBLIC_URL>")

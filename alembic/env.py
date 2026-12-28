@@ -14,8 +14,9 @@ from backend.database import Base, DATABASE_URL
 # access to the values within the .ini file in use.
 config = context.config
 
-# Override the sqlalchemy.url dynamically using DATABASE_URL
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
+# Override the sqlalchemy.url dynamically using DATABASE_URL. ConfigParser reads "%"
+# as interpolation, so an encoded password would fail and print the whole URL.
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -71,8 +72,10 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        # render_as_batch only changes the text `revision --autogenerate` writes: SQLite cannot
+        # ALTER a column or constraint, so drafts must use batch_alter_table on either database.
         context.configure(
-            connection=connection, target_metadata=target_metadata
+            connection=connection, target_metadata=target_metadata, render_as_batch=True
         )
 
         with context.begin_transaction():

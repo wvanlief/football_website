@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.database import SessionLocal, init_db
+from backend.database import SessionLocal, check_schema
 from backend.services.feed_builder import build_fixtures_feed_cache, load_precalculated_feed_cache
 from backend.routers.pages import router as pages_router
 from backend.routers.api_fixtures import router as fixtures_router
@@ -19,10 +19,9 @@ from backend.routers.api_competitions import router as competitions_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize database schema on startup safely within context manager.
     # Feed warm reads this process's database only (ADR 0001: no external API calls).
-    init_db()
     if os.getenv("TESTING") != "True":
+        check_schema()
         db = SessionLocal()
         try:
             if not load_precalculated_feed_cache():
