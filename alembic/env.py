@@ -72,8 +72,10 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        # render_as_batch only changes the text `revision --autogenerate` writes: SQLite cannot
+        # ALTER a column or constraint, so drafts must use batch_alter_table on either database.
         context.configure(
-            connection=connection, target_metadata=target_metadata
+            connection=connection, target_metadata=target_metadata, render_as_batch=True
         )
 
         with context.begin_transaction():

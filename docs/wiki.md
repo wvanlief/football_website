@@ -81,7 +81,7 @@ with op.batch_alter_table('teams', schema=None) as batch_op:
     batch_op.drop_index('ix_teams_name')
     batch_op.create_index('ix_teams_name', ['name'], unique=False)
 ```
-Do not apply plain `op.alter_column` or `op.drop_constraint` statements to SQLite tables directly.
+Do not apply plain `op.alter_column` or `op.drop_constraint` statements to SQLite tables directly. `python -m alembic revision --autogenerate` drafts migrations in this form.
 
 ### 2.3 Downgrades
 Restore a backup rather than downgrade production. Two downgrades restore rules that newer data can break, so they count the offending rows and refuse before changing anything:
