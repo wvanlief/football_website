@@ -214,8 +214,11 @@ class HighlightlyProvider:
                 MAX_SEASON_PAGES,
                 f"{competition_name} season {season} ({league_name})",
             )
-            if rows:
-                return rows
+            ours = [row for row in rows if not is_foreign_league(competition_name, _country(row))]
+            if len(ours) < len(rows):
+                print(f"Highlightly: ignored {len(rows) - len(ours)} {league_name} matches of other countries.")
+            if ours:
+                return ours
             if incomplete:
                 return []
         print(f"Highlightly: no season fixtures for {competition_name} season {season}.")
