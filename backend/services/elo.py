@@ -1,6 +1,9 @@
 import os
+import re
 import json
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
+from html.parser import HTMLParser
 from sqlalchemy.orm import Session
 from backend.database import Team, Fixture, FixtureOdds, EloHistory, Competition
 from backend.database import ODDS_SOURCE_BOOKMAKER, ODDS_SOURCE_MODEL
@@ -12,6 +15,12 @@ from backend.services.odds import calculate_default_odds
 # review_elo_matches approves a fuzzy match on its own only at or above this
 # confidence. An approved row below it needs a "reviewed_by" marker.
 AUTO_APPROVE_CONFIDENCE = 0.85
+
+ELO_REVIEW_PATH = "backend/data/elo_name_review.json"
+CLUBELO_RANKING_URL = "https://clubelo.com/Ranking"
+# Fewer clubs than this means the source is broken or cut short.
+CLUBELO_MIN_CLUBS = 500
+RESERVE_SIDE_SUFFIXES = (" B", " II", " U21", " U23")
 
 def elo_to_form(elo: float) -> float:
     """
@@ -63,46 +72,218 @@ def fetch_current_elo_ratings() -> dict[str, int]:
                 
     return parsed_ratings
 
-def fetch_clubelo_ratings(date_str: str = None) -> dict[str, int]:
-    """Fetches Elo ratings of club teams from clubelo.com."""
+class ClubEloRatings(dict):
+    """ClubElo ratings by club name, with the source and country of each one.
+
+    The source is "csv" or "html" for today's ratings and "review" for a last
+    known rating from elo_name_review.json. The country is ClubElo's
+    three-letter code, or "" when the source gives none.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.sources: dict[str, str] = {}
+        self.countries: dict[str, str] = {}
+
+    def add(self, clubs: dict[str, tuple[int, str]], source: str) -> None:
+        """Add the clubs, as name -> (Elo, country), that no earlier source has rated."""
+        for name, (elo, country) in clubs.items():
+            if name not in self:
+                self[name] = elo
+                self.sources[name] = source
+                self.countries[name] = country
+
+    def is_complete(self) -> bool:
+        has_bayern = "Bayern" in self or "Bayern München" in self
+        return has_bayern and len(self) >= CLUBELO_MIN_CLUBS
+
+
+def live_ratings(ratings: dict[str, int]) -> dict[str, int]:
+    """The ratings without the last known ones from the review file.
+
+    Callers that update clubs which already have a rating use this: the stored
+    rating is newer than the review file.
+    """
+    sources = getattr(ratings, "sources", {})
+    return {name: elo for name, elo in ratings.items() if sources.get(name) != "review"}
+
+
+def fuzzy_match_candidates(ratings: dict[str, int], country_code: str | None) -> list[str]:
+    """The names a club of this country may be fuzzy-matched against.
+
+    The Ranking page covers the whole world and lists reserve sides, so
+    "Sporting CP" is closer to "Sporting KC" and "Sporting B" than to "Sporting".
+    """
+    countries = getattr(ratings, "countries", {})
+    return [
+        name for name in ratings
+        if (not country_code or countries.get(name, "") in ("", country_code))
+        and not (name.endswith(RESERVE_SIDE_SUFFIXES) and name.rsplit(" ", 1)[0] in ratings)
+    ]
+
+
+def _approved_review_rows() -> list[dict]:
+    """The rows of elo_name_review.json that may feed ratings."""
+    if not os.path.exists(ELO_REVIEW_PATH):
+        return []
+    with open(ELO_REVIEW_PATH, "r", encoding="utf-8") as f:
+        return [row for row in json.load(f) if row.get("status") == "approved"]
+
+
+def approved_clubelo_names() -> dict[str, str]:
+    """Maps Team.name to the ClubElo name approved for it."""
+    return {
+        row["api_football_name"]: row["clubelo_name"]
+        for row in _approved_review_rows()
+        if row.get("clubelo_name")
+    }
+
+
+def _fetch_clubelo_csv(url: str) -> dict[str, tuple[int, str]]:
+    print(f"Fetching ClubElo CSV from: {url}")
+    try:
+        content = fetch_url_with_retry(url, provider="clubelo").decode('utf-8')
+    except Exception as e:
+        print(f"Error fetching ClubElo ratings from {url}: {e}")
+        return {}
+
+    clubs = {}
+    for line in content.split('\n')[1:]:
+        parts = line.split(',')
+        if len(parts) >= 5:
+            try:
+                clubs[parts[1].strip()] = (int(float(parts[4].strip())), parts[2].strip())
+            except ValueError:
+                pass
+    return clubs
+
+
+class _RankingParser(HTMLParser):
+    """Collects the club rows of the country tables on clubelo.com/Ranking.
+
+    A club row reads: flag link, rank, club link, Elo cell. The club link holds
+    the three-letter code (class "NonAst") and the name (class "Ast"). Header
+    and league-average rows have no such name, so they never become a club.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.clubs: dict[str, tuple[str, int, str]] = {}  # link -> (name, Elo, country)
+        self._start_row()
+
+    def _start_row(self):
+        self._links = []
+        self._name = ""
+        self._in_name = self._in_elo = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self._start_row()
+        elif tag == "a":
+            self._links.append((dict(attrs).get("href") or "").strip("/"))
+        elif tag == "span":
+            self._in_name = "Ast" in (dict(attrs).get("class") or "").split()
+        elif tag == "td":
+            self._in_elo = bool(self._name)
+
+    def handle_endtag(self, tag):
+        self._in_name = self._in_elo = False
+
+    def handle_data(self, data):
+        if self._in_name:
+            self._name += data.strip()
+        elif self._in_elo:
+            # A trailing "p" marks a provisional rating.
+            elo = re.fullmatch(r"(\d+)p?", data.strip())
+            if elo and self._links:
+                *flag, link = self._links
+                self.clubs[link] = (self._name, int(elo.group(1)), flag[0] if flag else "")
+
+
+def _name_key(text: str) -> str:
+    return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
+def _parse_clubelo_ranking(page: str) -> tuple[dict, dict]:
+    """Returns the page's (Elo, country) by displayed name and by club link.
+
+    The link is the club's CSV name without spaces ("/Bayern" for "Bayern
+    München"). Clubs of different countries can share a displayed name: the one
+    whose link is that name keeps it ("/Liverpool", not "/LiverpoolUY"). When
+    no link settles it, nobody gets the name.
+    """
+    parser = _RankingParser()
+    parser.feed(page)
+
+    by_name, by_link = defaultdict(list), defaultdict(list)
+    for link, (name, elo, country) in parser.clubs.items():
+        by_name[name].append((_name_key(link), (elo, country)))
+        by_link[_name_key(link)].append((elo, country))
+
+    named, dropped = {}, []
+    for name, clubs in by_name.items():
+        if len(clubs) > 1:
+            clubs = [club for club in clubs if club[0] == _name_key(name)]
+        if len(clubs) == 1:
+            named[name] = clubs[0][1]
+        else:
+            dropped.append(name)
+    if dropped:
+        print(f"ClubElo Ranking: skipped {len(dropped)} names shared by several clubs: {dropped}")
+    return named, {link: clubs[0] for link, clubs in by_link.items() if len(clubs) == 1}
+
+
+def _fetch_clubelo_ranking() -> tuple[dict, dict]:
+    print(f"Fetching ClubElo ranking page from: {CLUBELO_RANKING_URL}")
+    try:
+        page = fetch_url_with_retry(CLUBELO_RANKING_URL, provider="clubelo").decode('utf-8')
+    except Exception as e:
+        print(f"Error fetching ClubElo ratings from {CLUBELO_RANKING_URL}: {e}")
+        return {}, {}
+    created = re.search(r"Page created on (\d{4}-\d{2}-\d{2})", page)
+    print(f"ClubElo ranking page created on: {created.group(1) if created else 'unknown date'}")
+    return _parse_clubelo_ranking(page)
+
+
+def fetch_clubelo_ratings(date_str: str = None) -> ClubEloRatings:
+    """Fetches Elo ratings of club teams from clubelo.com.
+
+    The CSV API comes first, then the Ranking page, then the last known ratings
+    of the approved rows in elo_name_review.json. A later source only adds
+    clubs, and the review file is used only when the live sources are thin.
+    Returns an empty mapping when no source has ratings.
+    """
     if not date_str:
         date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    url = f"http://api.clubelo.com/{date_str}"
-    print(f"Fetching ClubElo CSV from: {url}")
-    
-    def _parse_csv(url_to_fetch: str) -> dict[str, int]:
-        try:
-            content = fetch_url_with_retry(url_to_fetch, provider="clubelo").decode('utf-8')
-        except Exception as e:
-            print(f"Error fetching ClubElo ratings from {url_to_fetch}: {e}")
-            return {}
-            
-        res = {}
-        lines = content.split('\n')
-        if len(lines) < 2:
-            return res
-            
-        for line in lines[1:]:
-            if not line.strip():
-                continue
-            parts = line.split(',')
-            if len(parts) >= 5:
-                club_name = parts[1].strip()
-                elo_str = parts[4].strip()
-                try:
-                    res[club_name] = int(float(elo_str))
-                except ValueError:
-                    pass
-        return res
 
-    ratings = _parse_csv(url)
-    if "Bayern" not in ratings or len(ratings) < 500:
-        print("Notice: Merging full ClubElo snapshot for complete coverage...")
-        fallback_ratings = _parse_csv("http://api.clubelo.com/2025-05-25")
-        for k, v in fallback_ratings.items():
-            if k not in ratings:
-                ratings[k] = v
-            
+    ratings = ClubEloRatings()
+    ratings.add(_fetch_clubelo_csv(f"http://api.clubelo.com/{date_str}"), "csv")
+    if not ratings.is_complete():
+        by_name, by_link = _fetch_clubelo_ranking()
+        ratings.add(by_name, "html")
+
+        # Callers look clubs up by their approved CSV name, so give the live
+        # rating that name too ("Bayern" as well as "Bayern München").
+        approved = {
+            row.get("clubelo_name") or row["api_football_name"]: row.get("elo")
+            for row in _approved_review_rows()
+        }
+        linked = {
+            name: by_link[_name_key(name)]
+            for name in approved
+            if name not in ratings and _name_key(name) in by_link
+        }
+        ratings.add(linked, "html")
+        if linked:
+            print(f"ClubElo Ranking: {len(linked)} clubs also stored under their approved CSV name.")
+        if not ratings.is_complete():
+            ratings.add({name: (int(elo), "") for name, elo in approved.items() if elo}, "review")
+
+    counts = Counter(ratings.sources.values())
+    print(
+        f"ClubElo names by source: {counts['csv']} CSV, {counts['html']} Ranking page, "
+        f"{counts['review']} review file (last known, not live)"
+    )
     return ratings
 
 def fuzzy_match_team(team_name: str, clubelo_names: list[str]) -> tuple[str, float]:
@@ -143,7 +324,7 @@ def fuzzy_match_team(team_name: str, clubelo_names: list[str]) -> tuple[str, flo
             
     return best_name or "", best_score
 
-def review_elo_matches(db: Session, output_path: str = "backend/data/elo_name_review.json") -> bool:
+def review_elo_matches(db: Session, output_path: str = ELO_REVIEW_PATH) -> bool:
     """Generates an ELO match review file comparing DB club teams with ClubElo database.
 
     Returns False when no review file could be written.
@@ -153,7 +334,7 @@ def review_elo_matches(db: Session, output_path: str = "backend/data/elo_name_re
         print("No club teams found in DB. Did you fetch teams first?")
         return False
 
-    clubelo_ratings = fetch_clubelo_ratings()
+    clubelo_ratings = live_ratings(fetch_clubelo_ratings())
     if not clubelo_ratings:
         print("Failed to fetch ClubElo ratings.")
         return False
@@ -353,21 +534,12 @@ def sync_ratings_for_competition(db: Session, competition: Competition, now_time
         return 0
 
     print("Syncing Elo ratings from ClubElo...")
-    club_ratings = fetch_clubelo_ratings()
+    club_ratings = live_ratings(fetch_clubelo_ratings())
     if not club_ratings:
+        print("No live ClubElo ratings: clubs keep their stored ratings.")
         return 0
 
-    review_path = "backend/data/elo_name_review.json"
-    name_map = {}
-    if os.path.exists(review_path):
-        with open(review_path, "r", encoding="utf-8") as f:
-            mappings = json.load(f)
-        name_map = {
-            m["api_football_name"]: m["clubelo_name"]
-            for m in mappings
-            if m.get("status") == "approved"
-        }
-
+    name_map = approved_clubelo_names()
     club_teams = db.query(Team).filter(Team.elo_source == "clubelo").all()
     for team in club_teams:
         clubelo_name = name_map.get(team.name, team.name)
