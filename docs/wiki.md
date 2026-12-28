@@ -83,6 +83,13 @@ with op.batch_alter_table('teams', schema=None) as batch_op:
 ```
 Do not apply plain `op.alter_column` or `op.drop_constraint` statements to SQLite tables directly.
 
+### 2.3 Downgrades
+Restore a backup rather than downgrade production. Two downgrades restore rules that newer data can break, so they count the offending rows and refuse before changing anything:
+* `4375071e371a` refuses while a fixture has no home or away team.
+* `4bb60ab74106` refuses while two teams share a name, or two fixtures share an `api_id`.
+
+A command that goes back several revisions is a single transaction on PostgreSQL, so a refusal undoes all of it. On SQLite the revisions before the refusal stay downgraded.
+
 ---
 
 ## 3. Seeding & Data Ingestion Workflows
