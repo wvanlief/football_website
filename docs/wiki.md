@@ -82,6 +82,14 @@ python -m backend.ingestor fetch-teams --league=39 --season=2026
 This fetches teams from Football-Data.org (then openfootball), inserts them as `"Club"` entities, and stores crests without the API-Sports CDN. Squad spotlight ingestion from API-Football is retired.
 
 ### Step 3.2: Verify and Import ELO Mappings (ClubElo)
+`fetch_clubelo_ratings` tries these sources in order. A later source only adds clubs, never replaces a rating:
+
+1. The CSV API, `http://api.clubelo.com/<date>`.
+2. `https://clubelo.com/Ranking`, when the CSV is missing or thin (no Bayern, or fewer than 500 clubs). A club also gets its rating under its approved CSV name, taken from the club's link on the page.
+3. The approved rows of `elo_name_review.json`, when both are thin. These are last known ratings, not live ones: they rate new clubs at seeding, and never replace a rating already stored.
+
+Each fetch logs how many names came from each source, and the date of the ranking page.
+
 Since ClubElo uses distinct team spellings, ELO integration uses a fuzzy-matched verification flow.
 
 1. **Generate review file**:
