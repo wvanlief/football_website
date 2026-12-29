@@ -1,11 +1,13 @@
 import os
 import socket
 import sys
+import uuid
 from pathlib import Path
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 from fastapi.testclient import TestClient
 
 # Ensure root directory is always on sys.path
@@ -62,6 +64,27 @@ def db_session():
         db.close()
         Base.metadata.drop_all(bind=test_engine)
         test_engine.dispose()
+
+
+@pytest.fixture
+def postgres():
+    """An engine on a new, empty Postgres database, dropped after the test.
+
+    Needs TEST_POSTGRES_URL, as in CI, with a role that may create databases.
+    """
+    server_url = os.getenv("TEST_POSTGRES_URL", "").replace("postgres://", "postgresql://", 1)
+    if not server_url:
+        pytest.skip("needs a Postgres server: set TEST_POSTGRES_URL (CI does)")
+    name = f"findfootball_test_{uuid.uuid4().hex}"
+    server = create_engine(server_url, poolclass=NullPool, isolation_level="AUTOCOMMIT")
+    with server.connect() as connection:
+        connection.execute(text(f'CREATE DATABASE "{name}"'))
+    engine = create_engine(make_url(server_url).set(database=name), poolclass=NullPool)
+    try:
+        yield engine
+    finally:
+        with server.connect() as connection:
+            connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
 
 
 REPLICA_DB = Path(__file__).resolve().parent.parent / "football_games.db"

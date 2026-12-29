@@ -109,7 +109,7 @@ def test_no_clubelo_name_is_approved_for_two_teams():
 def test_reported_wrong_club_mappings_are_not_approved():
     wrong = {
         ("Omonia Nicosia", "Monaco"),
-        ("Qarabag", "Ararat"),
+        ("Qarabağ FK", "Ararat"),
         ("Lech Poznan", "Lechia"),
         ("Heart Of Midlothian", "Hertha"),
     }

@@ -6,7 +6,6 @@ create databases: every test gets a new database and drops only that one.
 import os
 import subprocess
 import sys
-import uuid
 from pathlib import Path
 
 import pytest
@@ -14,8 +13,6 @@ from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect, text
-from sqlalchemy.engine import make_url
-from sqlalchemy.pool import NullPool
 
 import predeploy
 from backend import database
@@ -30,21 +27,6 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ScriptDirectory.from_config(Config(str(predeploy.ALEMBIC_INI)))
 HEAD = SCRIPT.get_current_head()
 FIRST = SCRIPT.get_base()
-
-
-@pytest.fixture
-def postgres():
-    """An engine on a new, empty database."""
-    name = f"predeploy_test_{uuid.uuid4().hex}"
-    server = create_engine(SERVER_URL, poolclass=NullPool, isolation_level="AUTOCOMMIT")
-    with server.connect() as connection:
-        connection.execute(text(f'CREATE DATABASE "{name}"'))
-    engine = create_engine(make_url(SERVER_URL).set(database=name), poolclass=NullPool)
-    try:
-        yield engine
-    finally:
-        with server.connect() as connection:
-            connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
 
 
 def _start(engine, *command: str, **env: str) -> subprocess.Popen:

@@ -395,8 +395,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     id: 'england', 
                     name: 'England', 
                     icon: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', 
-                    keywords: ['england', 'premier league', 'epl', 'fa cup', 'man city', 'arsenal', 'liverpool', 'chelsea', 'man united', 'tottenham'], 
-                    teams: ['Man City', 'Arsenal', 'Liverpool', 'Chelsea'] 
+                    keywords: ['england', 'premier league', 'epl', 'fa cup', 'man city', 'manchester city', 'arsenal', 'liverpool', 'chelsea', 'man united', 'tottenham'], 
+                    teams: ['Manchester City', 'Arsenal', 'Liverpool', 'Chelsea'] 
                 },
                 { 
                     id: 'spain', 

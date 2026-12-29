@@ -56,9 +56,24 @@ Reconstructed from code history and a local replica copy; not yet checked agains
 Football-Data.org seeding before 2026-09-11 resolved teams by short name with exact matching. It created duplicate clubs (`Shakhtar`, `Barça`, `PSG`, `Bayern`, `Man United`, `Atleti`, `Roma`) and mapped the Football-Data team ids onto them. The overlay behind the snapshot resolved teams through those mappings. Its home/away lookup therefore missed the draw row, which uses the catalog club, and it inserted. `merge_club_aliases` ran only **after** that upsert:
 
 - `Shakhtar`, `Bayern` and `Man United` had aliases (added 2026-09-11), so the merge moved the inserted row onto the catalog club. That produced the same-team-ids twins (12074 beside 12193).
-- `Barça` had no alias until 2026-09-25, and `PSG` has none, so those inserted rows kept the duplicate club. The leftover SELECT reports “none”, but the stamped copy may still be on the homepage under the duplicate's name. Any seed since 2026-09-25 folds `Barça` into `Barcelona`, so 12077 should now have a same-team-ids twin.
+- `Barça` had no alias until 2026-09-25, and `PSG` had none until #259, so those inserted rows kept the duplicate club. The leftover SELECT reports “none”, but the stamped copy may still be on the homepage under the duplicate's name. Any seed since 2026-09-25 folds `Barça` into `Barcelona`, so 12077 should now have a same-team-ids twin.
 
-`Paris Saint-Germain FC` also missed `Paris Saint Germain` on name lookup, because the lookup key kept the hyphen. Since #165 the key reads a hyphen as a space. A Football-Data mapping that already points at a duplicate PSG club still wins. Folding that club into `Paris Saint Germain` deletes the duplicate team row, so it is a human decision, like a #145 delete.
+`Paris Saint-Germain FC` also missed `Paris Saint Germain` on name lookup, because the lookup key kept the hyphen. Since #165 the key reads a hyphen as a space. A Football-Data mapping that already points at a duplicate PSG club still wins. Folding that club into `Paris Saint Germain` deletes the duplicate team row, so it is a human decision, like a #145 delete: see the next section.
+
+## Duplicate clubs and doubled matches (#259)
+
+A club stored under two names has its matches stored twice. `backend/data/team_merge_review.json` lists the reviewed pairs and the matches that name the wrong club. Only `approved` entries are acted on.
+
+```
+python -m backend.cli merge-duplicate-teams            # report, changes nothing
+python -m backend.cli merge-duplicate-teams --execute  # one transaction per entry
+python -m backend.cli recalculate                      # tables, streaks, upcoming scores, feed
+```
+
+- An entry is refused when a name is missing or used twice, the clubs played each other, or two finished copies of a match disagree. The rest still runs, and the command exits 1.
+- The kept match takes the other copy's result, bookmaker odds, player stats and bracket links. A named round replaces "League Phase", because some providers give every match that label.
+- Each approved pair is also in `TEAM_NAME_ALIASES`. Seeds and overlays apply those aliases, but skip a pair whose merge would delete a match.
+- To approve a new suspect, add it to the review file and to `TEAM_NAME_ALIASES`. A test keeps them in step.
 
 Read-only check before acting (any day, any cup):
 

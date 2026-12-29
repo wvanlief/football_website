@@ -12,7 +12,7 @@
 const COUNTRY_FLAGS = {
     "Spain": "es", "Argentina": "ar", "France": "fr", "England": "gb-eng",
     "Brazil": "br", "Portugal": "pt", "Colombia": "co", "Netherlands": "nl",
-    "Germany": "de", "Norway": "no", "Japan": "jp", "Turkey": "tr",
+    "Germany": "de", "Norway": "no", "Japan": "jp", "Turkey": "tr", "Türkiye": "tr",
     "Uruguay": "uy", "Switzerland": "ch", "Senegal": "sn", "Mexico": "mx",
     "USA": "us", "Canada": "ca", "Morocco": "ma", "Algeria": "dz",
     "Croatia": "hr", "Ecuador": "ec", "Austria": "at", "Paraguay": "py",

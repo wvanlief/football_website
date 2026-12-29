@@ -21,7 +21,7 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
 
 
 # Round-robin stages, the same three labels standings count as table stages.
-_ROUND_ROBIN_STAGES = frozenset({"Group Stage", "Regular Season", "League Phase"})
+ROUND_ROBIN_STAGES = frozenset({"Group Stage", "Regular Season", "League Phase"})
 
 
 def _lone_row_fits_stage(candidate: Fixture, stage: Optional[str]) -> bool:
@@ -36,7 +36,7 @@ def _lone_row_fits_stage(candidate: Fixture, stage: Optional[str]) -> bool:
     """
     if not stage or not candidate.stage or candidate.stage == stage:
         return True
-    return candidate.stage not in _ROUND_ROBIN_STAGES
+    return candidate.stage not in ROUND_ROBIN_STAGES
 
 
 def find_existing_fixture(
