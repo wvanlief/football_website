@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -8,20 +9,27 @@ from backend.database import ExternalTeamMapping, Team
 from backend.services.ingestion.team_resolver import TeamResolver
 
 from tests.conftest import replica_badge_key, replica_club
-
-GROUP_JS = Path("frontend/js/group.js").read_text(encoding="utf-8")
-REC_JS = Path("frontend/js/recommended.js").read_text(encoding="utf-8")
-SHARED_JS = Path("frontend/js/shared.js").read_text(encoding="utf-8")
+from tests.page import match, run_page, team
 
 API_SPORTS_CREST_CDN = "https://media.api-sports.io/football/teams/"
 
 
-def test_group_and_hot_list_pass_team_objects_to_get_flag_url():
-    assert "getFlagUrl(match.home_team.name" not in GROUP_JS
-    assert "getFlagUrl(match.away_team.name" not in GROUP_JS
-    assert "getFlagUrl(match.home_team)" in GROUP_JS
-    assert "getFlagUrl(match.home_team.name" not in REC_JS
-    assert "getFlagUrl(match.home_team)" in REC_JS
+@pytest.mark.parametrize("page_name, path, matches_from", [
+    ("group.html", "/group/A", "/api/group/A"),
+    ("recommended.html", "/recommended", "/api/fixtures/recommended"),
+])
+def test_match_cards_show_the_crests_the_server_sent(page_name, path, matches_from):
+    """A page that passes only the club's name to the crest helper shows the default badge."""
+    kickoff = datetime(2026, 9, 16, 19, 0, tzinfo=timezone.utc)
+    clubs = team("Ajax", logo_url="https://crests.example/ajax.png"), team("PSV", logo_url="/static/badges/197.png")
+    matches = [match(1, *clubs, kickoff)]
+    shown = run_page(page_name, """
+        return document.querySelector('main').querySelectorAll('img').map((image) => image.src);
+    """, path=path, fetch={
+        matches_from: {"standings": [], "fixtures": matches} if page_name == "group.html" else matches,
+        "/api/bracket": {"bracket": {"r32": []}},
+    })
+    assert shown == [club["logo_url"] for club in clubs]
 
 
 def test_the_browser_never_builds_a_provider_crest_url():
