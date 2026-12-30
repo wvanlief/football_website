@@ -15,14 +15,14 @@ KICKOFF_WINDOW = timedelta(hours=12)
 # A round is often stored on one placeholder day and then played across several.
 MOVED_WITHIN = timedelta(days=4)
 
-# Former or alternative names, as folded by ``_fold``.
+# Former or alternative names, as folded by ``fold_name``.
 _SAME_CLUB = {"waasland beveren": "sk beveren", "lommel sk": "lommel united"}
 
 # Letters that Unicode decomposition does not split into a base letter and an accent.
 _LETTERS = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe"})
 
 
-def _fold(name: str) -> str:
+def fold_name(name: str) -> str:
     """Lowercase words without accents or punctuation."""
     text = unicodedata.normalize("NFKD", name.lower().translate(_LETTERS))
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
@@ -51,15 +51,15 @@ def match_club(
             if club.name == canonical:
                 return club, True
     for name in names:
-        key = _fold(normalizer.lookup_key(name))
-        hits = [club for club in clubs if key and _fold(normalizer.lookup_key(club.name)) == key]
+        key = fold_name(normalizer.lookup_key(name))
+        hits = [club for club in clubs if key and fold_name(normalizer.lookup_key(club.name)) == key]
         if len(hits) == 1:
             return hits[0], True
     for name in names:
-        words = f" {_fold(normalizer.normalize(name))} "
+        words = f" {fold_name(normalizer.normalize(name))} "
         hits = []
         for club in clubs:
-            club_words = f" {_fold(club.name)} "
+            club_words = f" {fold_name(club.name)} "
             if words in club_words or club_words in words or normalizer.match_names(club.name, name):
                 hits.append(club)
         if len(hits) == 1:

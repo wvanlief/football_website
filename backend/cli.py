@@ -14,11 +14,15 @@ if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
 from sqlalchemy.orm import Session
-from backend.database import SessionLocal, Team
+from backend.database import Fixture, SessionLocal, Team, Tournament
+from backend.scoring import score
 from backend.services.elo import review_elo_matches, apply_elo_matches
 from backend.services.seeder import seed_database, fetch_and_seed_teams, seed_single_competition
 from backend.services.ingestion import seed_competition
 from backend.services.ingestion.team_merge import apply_clubelo_to_canonical_clubs, merge_club_aliases
+from backend.services.ingestion.team_merge_review import merge_duplicate_teams
+from backend.services.feed_builder import build_fixtures_feed_cache
+from backend.services.standings import recalculate_team_streaks, recalculate_tournament_team_standings
 
 
 def download_and_cache_badges(db: Session):
@@ -57,6 +61,24 @@ def download_and_cache_badges(db: Session):
     print(f"Badge caching complete. Updated logo_url for {updated_count} teams.")
 
 
+def recalculate(db: Session) -> None:
+    """Rebuild what is derived from the stored matches: tables, streaks, scores and the feed.
+
+    Finished matches keep the watchability score they had when they were played.
+    """
+    for tournament in db.query(Tournament).order_by(Tournament.id).all():
+        recalculate_tournament_team_standings(db, tournament.id)
+    recalculate_team_streaks(db)
+    unplayed = db.query(Fixture).filter(
+        Fixture.status != "Finished", Fixture.home_team_id.isnot(None), Fixture.away_team_id.isnot(None)
+    ).all()
+    for fixture in unplayed:
+        score(fixture, db)
+    db.commit()
+    print(f"Recalculated tables and streaks, and scored {len(unplayed)} matches.")
+    build_fixtures_feed_cache(db)
+
+
 def _failed(result) -> bool:
     """A command fails when it returns False or a result whose status is "error"."""
     if result is False:
@@ -70,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="findfootball.games Database Ingestion and Seeding CLI")
 
     parser.add_argument("command",
-                        choices=["seed-wc", "fetch-teams", "review-elo-matches", "apply-elo-matches", "seed-competition", "seed-one", "cache-badges", "merge-club-aliases"],
+                        choices=["seed-wc", "fetch-teams", "review-elo-matches", "apply-elo-matches", "seed-competition", "seed-one", "cache-badges", "merge-club-aliases", "merge-duplicate-teams", "recalculate"],
                         help="Seeding command to run (required)")
     parser.add_argument("--league", type=int, help="Catalog competition identifier (Competition.api_league_id)")
     parser.add_argument("--season", type=int, help="Season year for team seeding")
@@ -82,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--odds-key", type=str, help="Odds API sport key (e.g. soccer_epl)")
     parser.add_argument("--home-advantage", type=int, default=100, help="ELO boost for home teams (if non-neutral)")
     parser.add_argument("--fetch-squads", action="store_true", help="Fetch full squad rosters for teams")
+    parser.add_argument("--execute", action="store_true", help="Make the changes merge-duplicate-teams reports")
     
     args = parser.parse_args(argv)
 
@@ -111,6 +134,10 @@ def main(argv: list[str] | None = None) -> int:
             print("Applying ClubElo to canonical clubs...")
             for line in apply_clubelo_to_canonical_clubs(db):
                 print(f"  {line}")
+        elif args.command == "merge-duplicate-teams":
+            result = merge_duplicate_teams(db, execute=args.execute)
+        elif args.command == "recalculate":
+            recalculate(db)
         elif args.command == "cache-badges":
             download_and_cache_badges(db)
         elif args.command == "seed-one":

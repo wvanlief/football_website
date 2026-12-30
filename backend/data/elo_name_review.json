@@ -14,7 +14,7 @@
     "status": "approved"
   },
   {
-    "api_football_name": "Tromso",
+    "api_football_name": "Tromsø IL",
     "clubelo_name": "Tromso",
     "confidence": 1.0,
     "elo": 1496,
@@ -955,7 +955,7 @@
     "status": "approved"
   },
   {
-    "api_football_name": "Vikingur Reykjavik",
+    "api_football_name": "Víkingur Reykjavík",
     "clubelo_name": "Vikingur",
     "confidence": 0.62,
     "elo": 1285,
@@ -989,7 +989,7 @@
     "status": "approved"
   },
   {
-    "api_football_name": "Aarhus",
+    "api_football_name": "Aarhus GF",
     "clubelo_name": "Aarhus",
     "confidence": 1.0,
     "elo": 1582,
@@ -1105,7 +1105,7 @@
     "status": "approved"
   },
   {
-    "api_football_name": "KI Klaksvik",
+    "api_football_name": "KÍ Klaksvík",
     "clubelo_name": "Klaksvik",
     "confidence": 0.84,
     "elo": 1189,
@@ -1130,7 +1130,7 @@
     "note": "Unverified: ClubElo name for KuPS not confirmed."
   },
   {
-    "api_football_name": "Mjallby AIF",
+    "api_football_name": "Mjällby AIF",
     "clubelo_name": "Mjaellby",
     "confidence": 0.74,
     "elo": 1515,
@@ -1280,7 +1280,7 @@
     "note": "Wrong club: 'Austria Wien' is Austria Vienna."
   },
   {
-    "api_football_name": "Qarabag",
+    "api_football_name": "Qarabağ FK",
     "clubelo_name": "Ararat",
     "confidence": 0.62,
     "elo": 1246,
@@ -1311,7 +1311,7 @@
     "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },
   {
-    "api_football_name": "Ferencvarosi TC",
+    "api_football_name": "Ferencvárosi TC",
     "clubelo_name": "Ferencvaros",
     "confidence": 0.85,
     "elo": 1520,

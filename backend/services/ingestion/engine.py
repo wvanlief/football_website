@@ -14,6 +14,13 @@ from backend.services.providers.openfootball import OpenFootballProvider
 from backend.services.providers.thesportsdb import TheSportsDBProvider
 
 
+def _merge_aliases(db: Session) -> None:
+    """Fold duplicate clubs, except those that would delete a match: a person runs that merge."""
+    for line in merge_club_aliases(db, commit=False, remove_matches=False):
+        if line.startswith("Skipped") and "stored under both names" in line:
+            print(f"Ingestion: {line}")
+
+
 class IngestionEngine:
     """
     Core Deep Ingestion Engine coordinating multi-provider fallback chains,
@@ -171,7 +178,7 @@ class IngestionEngine:
         Creates Competition and Tournament entities if missing, runs pre-flight guard,
         and batch-upserts normalized fixture payloads.
         """
-        merge_club_aliases(db, commit=False)
+        _merge_aliases(db)
 
         # 1. Ensure Competition exists
         comp = db.query(Competition).filter(Competition.name == competition_name).first()
@@ -231,7 +238,7 @@ class IngestionEngine:
 
         # 5. Batch Upsert Fixtures
         result = self.upserter.upsert_fixtures(db, tourney, normalized_fixtures, competition=comp)
-        merge_club_aliases(db, commit=False)
+        _merge_aliases(db)
         self._score_tournament_fixtures(db, tourney.id)
         if self._fixture_request_skipped:
             result.status = "skipped"
@@ -275,7 +282,7 @@ class IngestionEngine:
         # Fold alias duplicates before resolving teams, as seed_competition
         # does. A provider id mapped to a duplicate club would otherwise miss
         # the existing row's home/away ids and insert beside it.
-        merge_club_aliases(db, commit=False)
+        _merge_aliases(db)
 
         normalized_fixtures = []
         for item in raw_fixtures:
@@ -291,7 +298,7 @@ class IngestionEngine:
         result = self.upserter.upsert_fixtures(
             db, tournament, normalized_fixtures, competition=competition
         )
-        merge_club_aliases(db, commit=False)
+        _merge_aliases(db)
         self._score_tournament_fixtures(db, tournament.id)
         db.flush()
         print(
@@ -325,7 +332,7 @@ class IngestionEngine:
         # because TheSportsDB returned fewer events than already-stamped rows.
 
         # Fold alias duplicates before resolving teams (see overlay_from_football_data).
-        merge_club_aliases(db, commit=False)
+        _merge_aliases(db)
 
         normalized_fixtures = []
         for item in raw_fixtures:
@@ -354,7 +361,7 @@ class IngestionEngine:
         result = self.upserter.upsert_fixtures(
             db, tournament, normalized_fixtures, competition=competition
         )
-        merge_club_aliases(db, commit=False)
+        _merge_aliases(db)
         self._score_tournament_fixtures(db, tournament.id)
         db.flush()
         print(
