@@ -4,13 +4,16 @@ Write-path tournament progression: advancing winners/losers into later rounds
 and turning fixture placeholders (e.g. ``Winner Match 78``) into readable labels.
 """
 import re
-from datetime import datetime, timezone
+from collections import defaultdict
+from datetime import datetime
 
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
-from backend.database import Fixture, FixtureDependency, FixtureOdds
-from backend.services.odds import calculate_default_odds
+from backend.database import Competition, Fixture, FixtureDependency, Tournament
+from backend.services.rescoring import rescore_fixtures
 
+NON_KNOCKOUT_STAGES = ("Group Stage", "Regular Season", "League Phase")
 
 NEXT_ROUND_LOOKUP = {
     73: (90, "home"), 74: (89, "home"), 75: (90, "away"), 76: (91, "home"),
@@ -41,20 +44,23 @@ def _single_match_winner(fixture: Fixture) -> int | None:
     return _shootout_winner(fixture)
 
 
-def _two_legged_tie_winner(db: Session, leg2: Fixture) -> int | None:
+def _other_leg(fixture: Fixture, leg_number: int, round_fixtures: list[Fixture]) -> Fixture | None:
+    """The given leg between the same two teams, in either orientation."""
+    teams = {fixture.home_team_id, fixture.away_team_id}
+    if None in teams:
+        return None
+    return next((
+        other for other in round_fixtures
+        if other.leg_number == leg_number and {other.home_team_id, other.away_team_id} == teams
+    ), None)
+
+
+def _two_legged_tie_winner(leg1: Fixture | None, leg2: Fixture) -> int | None:
     """Winner of a two-legged tie on aggregate, then the shootout after leg 2.
 
     Away goals do not count. Returns None while leg 1 is missing, a leg has no
     score, or the aggregate is level with no shootout recorded on leg 2.
     """
-    # Find the corresponding leg 1 fixture in either team orientation.
-    leg1 = db.query(Fixture).filter(
-        Fixture.tournament_id == leg2.tournament_id,
-        Fixture.stage == leg2.stage,
-        Fixture.leg_number == 1,
-        ((Fixture.home_team_id == leg2.away_team_id) & (Fixture.away_team_id == leg2.home_team_id)) |
-        ((Fixture.home_team_id == leg2.home_team_id) & (Fixture.away_team_id == leg2.away_team_id))
-    ).first()
     if leg1 is None:
         return None
     legs = (leg1, leg2)
@@ -72,18 +78,98 @@ def _two_legged_tie_winner(db: Session, leg2: Fixture) -> int | None:
     return _shootout_winner(leg2)
 
 
-def propagate_knockout_fixtures(db: Session):
+def _tie_winner(fixture: Fixture, round_fixtures: list[Fixture]) -> int | None:
+    """Who advances from a finished fixture, or None while the tie is undecided."""
+    if fixture.leg_number == 2:
+        # winner_id on leg 2 is that match's winner (settle_result), not
+        # the tie's, so the tie is always decided from both legs.
+        return _two_legged_tie_winner(_other_leg(fixture, 1, round_fixtures), fixture)
+    if fixture.leg_number == 1 and _other_leg(fixture, 2, round_fixtures):
+        # Two-legged ties only propagate after leg 2 is played
+        return None
+    return fixture.winner_id or _single_match_winner(fixture)
+
+
+def _world_cup_links(fixture: Fixture) -> list[tuple[str, str, str]]:
+    """(target api_id, slot, result type) from NEXT_ROUND_LOOKUP, for a World Cup match without dependencies."""
+    try:
+        match_num = int(fixture.api_id)
+    except (TypeError, ValueError):
+        return []
+    links = []
+    if match_num in NEXT_ROUND_LOOKUP:
+        next_match_num, slot = NEXT_ROUND_LOOKUP[match_num]
+        links.append((str(next_match_num), slot, "winner"))
+    # Third-place play-off (api_id 103) is populated by the losers of match 101 and 102
+    if match_num in (101, 102):
+        links.append(("103", "home" if match_num == 101 else "away", "loser"))
+    return links
+
+
+def _set_team(fixture: Fixture, slot: str, team_id: int | None) -> bool:
+    """Put a team in a slot. False when it is there already."""
+    if team_id is None or getattr(fixture, f"{slot}_team_id") == team_id:
+        return False
+    setattr(fixture, f"{slot}_team_id", team_id)
+    setattr(fixture, f"{slot}_team_placeholder", None)
+    return True
+
+
+def propagate_knockout_fixtures(db: Session, now: datetime | None = None):
     """
     Scans finished knockout fixtures in the database and propagates winners/losers
     to subsequent rounds using data-driven fixture_dependencies.
-    """
-    fixtures = db.query(Fixture).all()
-    fixtures_by_id = {f.id: f for f in fixtures}
-    fixtures_by_api_id = {
-        (f.tournament_id, f.api_id): f for f in fixtures if f.api_id
-    }
 
-    modified_fixtures = set()
+    Loads only the tournaments where a finished knockout match feeds another one.
+    A target that already has a team is checked too, because a corrected result
+    can replace it. Fixtures whose team changed get new model odds and a new score.
+    Does not commit.
+    """
+    db.flush()
+    is_result = and_(Fixture.status == "Finished", Fixture.stage.notin_(NON_KNOCKOUT_STAGES))
+
+    dependencies = defaultdict(list)
+    tournament_ids = set()
+    target_ids = set()
+    linked = (
+        db.query(FixtureDependency, Fixture.tournament_id)
+        .join(Fixture, Fixture.id == FixtureDependency.source_fixture_id)
+        .filter(is_result)
+        .order_by(FixtureDependency.id)
+    )
+    for dep, tournament_id in linked:
+        dependencies[dep.source_fixture_id].append(dep)
+        tournament_ids.add(tournament_id)
+        target_ids.add(dep.target_fixture_id)
+
+    world_cups = {
+        tournament_id for tournament_id, name in (
+            db.query(Fixture.tournament_id, Competition.name)
+            .join(Tournament, Tournament.id == Fixture.tournament_id)
+            .join(Competition, Competition.id == Tournament.competition_id)
+            .filter(is_result, Fixture.api_id.isnot(None), Competition.name.contains("World Cup"))
+            .distinct()
+        )
+        if "World Cup" in name  # SQLite's LIKE ignores case.
+    }
+    tournament_ids |= world_cups
+    if not tournament_ids:
+        return
+
+    fixtures = (
+        db.query(Fixture)
+        .filter(or_(Fixture.tournament_id.in_(tournament_ids), Fixture.id.in_(target_ids)))
+        .order_by(Fixture.id)
+        .all()
+    )
+    fixtures_by_id = {f.id: f for f in fixtures}
+    fixtures_by_api_id = {(f.tournament_id, f.api_id): f for f in fixtures if f.api_id}
+    rounds = defaultdict(list)
+    for f in fixtures:
+        rounds[(f.tournament_id, f.stage)].append(f)
+    results = [f for f in fixtures if f.status == "Finished" and f.stage not in NON_KNOCKOUT_STAGES]
+
+    modified_fixtures = {}
 
     updated = True
     iterations = 0
@@ -91,118 +177,43 @@ def propagate_knockout_fixtures(db: Session):
         updated = False
         iterations += 1
 
-        for f in fixtures:
-            if f.status != "Finished" or f.stage == "Group Stage" or f.stage == "Regular Season" or f.stage == "League Phase":
-                continue
-
-            if f.leg_number == 1:
-                # Two-legged ties only propagate after leg 2 is played
-                leg2 = db.query(Fixture).filter(
-                    Fixture.tournament_id == f.tournament_id,
-                    Fixture.stage == f.stage,
-                    Fixture.leg_number == 2,
-                    ((Fixture.home_team_id == f.away_team_id) & (Fixture.away_team_id == f.home_team_id)) |
-                    ((Fixture.home_team_id == f.home_team_id) & (Fixture.away_team_id == f.away_team_id))
-                ).first()
-                if leg2:
-                    continue
-
-            if f.leg_number == 2:
-                # winner_id on leg 2 is that match's winner (settle_result), not
-                # the tie's, so the tie is always decided from both legs.
-                winner_id = _two_legged_tie_winner(db, f)
-            else:
-                winner_id = f.winner_id or _single_match_winner(f)
-
+        for f in results:
+            winner_id = _tie_winner(f, rounds[(f.tournament_id, f.stage)])
             if not winner_id:
                 continue
-
             loser_id = f.away_team_id if winner_id == f.home_team_id else f.home_team_id
 
-            dependencies = db.query(FixtureDependency).filter(FixtureDependency.source_fixture_id == f.id).all()
-
-            if dependencies:
-                # DB-driven propagation
-                for dep in dependencies:
-                    target_fixture = fixtures_by_id.get(dep.target_fixture_id)
-                    if not target_fixture:
-                        continue
-                    prog_team_id = winner_id if dep.result_type == "winner" else loser_id
-                    if not prog_team_id:
-                        continue
-
-                    if dep.slot == "home":
-                        if target_fixture.home_team_id != prog_team_id:
-                            target_fixture.home_team_id = prog_team_id
-                            target_fixture.home_team_placeholder = None
-                            updated = True
-                            modified_fixtures.add(target_fixture)
-                    elif dep.slot == "away":
-                        if target_fixture.away_team_id != prog_team_id:
-                            target_fixture.away_team_id = prog_team_id
-                            target_fixture.away_team_placeholder = None
-                            updated = True
-                            modified_fixtures.add(target_fixture)
-            else:
+            if f.id in dependencies:
+                targets = [
+                    (fixtures_by_id.get(dep.target_fixture_id), dep.slot, dep.result_type)
+                    for dep in dependencies[f.id]
+                ]
+            elif f.tournament_id in world_cups:
                 # Backwards compatibility fallback to NEXT_ROUND_LOOKUP for World Cup
-                competition = f.tournament.competition if f.tournament else None
-                if not f.api_id or not competition or "World Cup" not in competition.name:
+                targets = [
+                    (fixtures_by_api_id.get((f.tournament_id, api_id)), slot, result_type)
+                    for api_id, slot, result_type in _world_cup_links(f)
+                ]
+            else:
+                continue
+
+            for target, slot, result_type in targets:
+                if target is None or slot not in ("home", "away"):
                     continue
-                try:
-                    match_num = int(f.api_id)
-                except ValueError:
-                    continue
+                if _set_team(target, slot, winner_id if result_type == "winner" else loser_id):
+                    updated = True
+                    modified_fixtures[target.id] = target
 
-                # 1. Standard next-round propagation
-                next_info = NEXT_ROUND_LOOKUP.get(match_num)
-                if next_info:
-                    next_match_num, slot = next_info
-                    next_fixture = fixtures_by_api_id.get((f.tournament_id, str(next_match_num)))
-                    if next_fixture:
-                        if slot == "home":
-                            if next_fixture.home_team_id != winner_id:
-                                next_fixture.home_team_id = winner_id
-                                next_fixture.home_team_placeholder = None
-                                updated = True
-                                modified_fixtures.add(next_fixture)
-                        elif slot == "away":
-                            if next_fixture.away_team_id != winner_id:
-                                next_fixture.away_team_id = winner_id
-                                next_fixture.away_team_placeholder = None
-                                updated = True
-                                modified_fixtures.add(next_fixture)
-
-                # 2. Third-place play-off (api_id 103) is populated by the losers of match 101 and 102
-                if match_num == 101:
-                    third_fixture = fixtures_by_api_id.get((f.tournament_id, "103"))
-                    if third_fixture and third_fixture.home_team_id != loser_id:
-                        third_fixture.home_team_id = loser_id
-                        third_fixture.home_team_placeholder = None
-                        updated = True
-                        modified_fixtures.add(third_fixture)
-                elif match_num == 102:
-                    third_fixture = fixtures_by_api_id.get((f.tournament_id, "103"))
-                    if third_fixture and third_fixture.away_team_id != loser_id:
-                        third_fixture.away_team_id = loser_id
-                        third_fixture.away_team_placeholder = None
-                        updated = True
-                        modified_fixtures.add(third_fixture)
-
-    if modified_fixtures:
-        now_time = datetime.now(timezone.utc)
-        for fixture in modified_fixtures:
-            h_elo = fixture.home_team.elo if fixture.home_team else 1700
-            a_elo = fixture.away_team.elo if fixture.away_team else 1700
-            odds_h, odds_d, odds_a = calculate_default_odds(h_elo, a_elo)
-
-            db_odds = FixtureOdds(
-                fixture_id=fixture.id,
-                recorded_at=now_time,
-                odds_home=odds_h,
-                odds_draw=odds_d,
-                odds_away=odds_a
-            )
-            db.add(db_odds)
+    db.flush()
+    for fixture in modified_fixtures.values():
+        # Setting the id does not reload a relationship that was already read.
+        db.expire(fixture, ["home_team", "away_team"])
+    rescore_fixtures(
+        db,
+        [f for f in modified_fixtures.values() if f.home_team and f.away_team],
+        reprice=True,
+        now=now,
+    )
 
 
 def resolve_placeholder_name(db: Session, placeholder: str, tournament_id: int) -> str:

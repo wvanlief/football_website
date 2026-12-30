@@ -24,7 +24,6 @@ from backend.database import (
     TournamentTeam,
     PlayerContract,
 )
-from backend.scoring import score
 from backend.services.ingestion import (
     NameNormalizer,
     COUNTRY_ISO_MAP,
@@ -33,6 +32,7 @@ from backend.services.ingestion import (
 )
 from backend.services.ingestion.engine import seed_competition
 from backend.services.odds import update_odds_from_api
+from backend.services.rescoring import rescore_upcoming
 from backend.services.elo import (
     approved_clubelo_names,
     elo_to_form,
@@ -325,8 +325,7 @@ def _seed_world_cup(db: Session) -> SeedResult:
     fixtures = db.query(Fixture).filter(Fixture.tournament_id == tourney.id).all()
     update_odds_from_api(fixtures, db)
     db.commit()
-    for fixture in fixtures:
-        score(fixture, db)
+    rescore_upcoming(db, tournament_id=tourney.id, fixture_ids=upsert.settled)
     recalculate_standings(db, tourney.id)
     db.commit()
 

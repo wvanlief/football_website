@@ -67,7 +67,7 @@ A club stored under two names has its matches stored twice. `backend/data/team_m
 ```
 python -m backend.cli merge-duplicate-teams            # report, changes nothing
 python -m backend.cli merge-duplicate-teams --execute  # one transaction per entry
-python -m backend.cli recalculate                      # tables, streaks, upcoming scores, feed
+python -m backend.cli recalculate                      # tables, streaks, model odds, unplayed scores, feed
 ```
 
 - An entry is refused when a name is missing or used twice, the clubs played each other, or two finished copies of a match disagree. The rest still runs, and the command exits 1.

@@ -2,7 +2,7 @@ import os
 import traceback
 from datetime import datetime, timezone
 from sqlalchemy.orm import Session
-from backend.database import FixtureOdds, ODDS_SOURCE_BOOKMAKER
+from backend.database import Competition, Fixture, FixtureOdds, Team, ODDS_SOURCE_BOOKMAKER, ODDS_SOURCE_MODEL
 from backend.utils import fetch_json_with_retry, redact_secrets
 from backend.services.ingestion.normalizer import NameNormalizer
 
@@ -26,6 +26,75 @@ def calculate_default_odds(home_elo: int, away_elo: int, neutral_venue: bool = T
     odds_away = round(1.05 / max(0.05, prob_away), 2)
     
     return odds_home, odds_draw, odds_away
+
+def rating_for_odds(team: Team) -> int:
+    """The rating a team is priced with. Every model price reads it here."""
+    return team.elo if team.elo is not None else 1500
+
+
+def model_prices(
+    home_team: Team | None, away_team: Team | None, competition: Competition | None
+) -> tuple[float, float, float] | None:
+    """Model (home, draw, away) prices, or None until both teams are known.
+
+    A competition's home advantage may be 0, so only a missing one becomes 100.
+    """
+    if home_team is None or away_team is None:
+        return None
+    advantage = competition.home_advantage_elo if competition else None
+    return calculate_default_odds(
+        rating_for_odds(home_team),
+        rating_for_odds(away_team),
+        neutral_venue=competition.neutral_venue if competition else True,
+        home_advantage=advantage if advantage is not None else 100,
+    )
+
+
+def _fixture_model_prices(fixture: Fixture) -> tuple[float, float, float] | None:
+    competition = fixture.tournament.competition if fixture.tournament else None
+    return model_prices(fixture.home_team, fixture.away_team, competition)
+
+
+def _append_model_row(db: Session, fixture: Fixture, prices: tuple, recorded_at: datetime | None) -> None:
+    odds_home, odds_draw, odds_away = prices
+    db.add(FixtureOdds(
+        fixture=fixture,
+        recorded_at=recorded_at or datetime.now(timezone.utc),
+        odds_home=odds_home,
+        odds_draw=odds_draw,
+        odds_away=odds_away,
+        source=ODDS_SOURCE_MODEL,
+    ))
+    db.flush()
+
+
+def add_model_odds(db: Session, fixture: Fixture, recorded_at: datetime | None = None) -> bool:
+    """Append a model odds row. Returns False, adding nothing, until both teams are known."""
+    prices = _fixture_model_prices(fixture)
+    if prices is None:
+        return False
+    _append_model_row(db, fixture, prices, recorded_at)
+    return True
+
+
+def refresh_model_odds(db: Session, fixture: Fixture, recorded_at: datetime | None = None) -> bool:
+    """Append a model odds row only when the prices differ from the newest one.
+
+    Odds history is append-only: no row is edited, bookmaker rows above all.
+    """
+    prices = _fixture_model_prices(fixture)
+    if prices is None:
+        return False
+    latest = max(
+        (row for row in fixture.odds_history if row.source != ODDS_SOURCE_BOOKMAKER),
+        key=lambda row: row.id,
+        default=None,
+    )
+    if latest and (latest.odds_home, latest.odds_draw, latest.odds_away) == prices:
+        return False
+    _append_model_row(db, fixture, prices, recorded_at)
+    return True
+
 
 def update_odds_from_api(fixtures: list, db: Session, sport_key: str = "soccer_fifa_world_cup"):
     """

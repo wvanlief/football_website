@@ -129,6 +129,7 @@ def backfill_football_data_results(db: Session, date_from: str, date_to: str) ->
     try:
         propagate_knockout_fixtures(db)
     except Exception as e:
+        db.rollback()
         print(f"Warning: propagate_knockout_fixtures failed: {e}")
     db.commit()
 
@@ -789,10 +790,12 @@ def update_results_and_odds(db: Session) -> dict:
                 update_odds_from_api(tourney_fixtures, db, sport_key=comp.odds_api_sport_key)
             except Exception as e:
                 print(f"Warning: Failed to update odds for tournament {tourney.id}: {e}")
+    db.commit()  # A failed propagation is rolled back whole, without these odds.
 
     try:
         propagate_knockout_fixtures(db)
     except Exception as e:
+        db.rollback()
         print(f"Warning: propagate_knockout_fixtures failed: {e}")
         
     db.commit()
