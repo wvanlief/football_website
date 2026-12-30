@@ -8,7 +8,6 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from backend.services.feed_builder import build_fixtures_feed_cache
-from backend.services.queries import invalidate_fixtures_cache
 from tests import factories
 
 BUCKETS = ("today", "tomorrow", "this_week", "finished")
@@ -44,22 +43,15 @@ def seeded(db_session):
 
 
 @pytest.fixture
-def feed_cache_path(db_session, seeded, monkeypatch, tmp_path):
-    """Serve reads from a feed cache file, as production does. TESTING=True skips that path."""
-    monkeypatch.setattr(
-        "backend.services.feed_builder.CACHE_FILE_PATH", str(tmp_path / "fixtures_feed_cache.json")
-    )
+def feed_cache(db_session, seeded, monkeypatch):
+    """Serve reads from a feed file that is already built, as production does."""
     build_fixtures_feed_cache(db_session)
-    monkeypatch.setenv("TESTING", "False")
 
     def no_database_read(*_args, **_kwargs):
         raise AssertionError("the feed-cache path must not query fixtures")
 
     monkeypatch.setattr("backend.services.queries.eligible_fixtures", no_database_read)
     monkeypatch.setattr("backend.services.queries.eligible_recommended_fixtures", no_database_read)
-    invalidate_fixtures_cache()
-    yield
-    invalidate_fixtures_cache()
 
 
 def _competition_fields(rows):
@@ -77,7 +69,7 @@ def _grouped_rows(client, url):
     return [row for bucket in BUCKETS for row in data[bucket]]
 
 
-def test_fixtures_from_the_feed_cache_name_their_competition(client, seeded, feed_cache_path):
+def test_fixtures_from_the_feed_cache_name_their_competition(client, seeded, feed_cache):
     """Original failure: the cached rows had the three keys and the response had none."""
     rows = _grouped_rows(client, "/api/fixtures")
     assert _competition_fields(rows) == seeded["expected"]
@@ -90,14 +82,15 @@ def test_fixtures_of_one_tournament_name_their_competition(client, seeded):
     }
 
 
-def test_recommended_from_the_feed_cache_names_the_competition(client, seeded, feed_cache_path):
+def test_recommended_from_the_feed_cache_names_the_competition(client, seeded, feed_cache):
     fields = _competition_fields(client.get("/api/fixtures/recommended").json())
     assert fields
     assert fields == {fixture_id: seeded["expected"][fixture_id] for fixture_id in fields}
 
 
 def test_recommended_from_the_database_names_the_competition(client, seeded):
-    fields = _competition_fields(client.get("/api/fixtures/recommended").json())
+    url = f"/api/fixtures/recommended?tournament_id={seeded['league_id']}"
+    fields = _competition_fields(client.get(url).json())
     assert fields
     assert fields == {fixture_id: seeded["expected"][fixture_id] for fixture_id in fields}
 

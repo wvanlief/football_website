@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse, FileResponse
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.services.feed_builder import load_precalculated_feed_cache, build_fixtures_feed_cache
+from backend.services.feed_builder import load_or_build_feed_cache
 
 # Provider text inside the island must not end or reshape the <script> element
 # ("</script>", "<!--<script>") or act as a JavaScript line terminator. These
@@ -54,16 +54,14 @@ def get_index(db: Session = Depends(get_db)):
     with open(html_path, "r", encoding="utf-8") as f:
         html_content = f.read()
         
-    feed_data = load_precalculated_feed_cache()
+    try:
+        feed_data = load_or_build_feed_cache(db)
+    except Exception as e:
+        print(f"Warning: Failed to build feed cache for index hydration: {e}")
+        feed_data = None
     if feed_data is None:
-        try:
-            feed_data = build_fixtures_feed_cache(db)
-        except Exception as e:
-            print(f"Warning: Failed to build feed cache for index hydration: {e}")
-            feed_data = {"total_fixtures": 0, "fixtures": []}
-        if feed_data is None:
-            feed_data = {"total_fixtures": 0, "fixtures": []}
-            
+        feed_data = {"total_fixtures": 0, "fixtures": []}
+
     json_str = _json_for_script_island(feed_data)
     hydration_script = f'<script id="initial-fixtures-data" type="application/json">{json_str}</script>\n'
     

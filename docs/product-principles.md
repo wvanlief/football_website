@@ -55,7 +55,7 @@ In practice, favorite-team filtering (#69) comes before player history (#80), od
 
 Prefer one authoritative data model and a plain data flow to clever filtering spread over many layers.
 
-In practice, the database is the source of truth, the feed cache is a performance copy, and the frontend presents data (AGENTS.md rule 6). The rules for what the feed may show live in one module, `backend/services/eligibility.py`. The tier rule (#196) and the "upcoming" check (#193, #194) still exist in several places each. When a rule exists twice, delete a copy before you add a third.
+In practice, the database is the source of truth, the feed cache is a performance copy, and the frontend presents data (AGENTS.md rule 6). The rules for what the feed may show live in one module, `backend/services/eligibility.py`. The tier rule (#196) and the "upcoming" check (#194) still exist in several places each. When a rule exists twice, delete a copy before you add a third.
 
 ## Part 2: Product rules
 
@@ -85,13 +85,13 @@ The rule (AGENTS.md rule 7): a fixture is upcoming when its status is Scheduled 
 
 Live matches are in progress. The Today column shows them, but they are not upcoming. Finished matches are never upcoming.
 
-The code checks "upcoming" in several ways today:
+`is_upcoming` in `eligibility.py` is this rule, and `upcoming_clause` is the same rule for a query. Discovery uses them, except for the homepage columns. The code still checks "upcoming" in other ways elsewhere:
 
 | Where | Code | Check today |
 | --- | --- | --- |
-| Feed off-season fallback | `eligible_fixtures` in `eligibility.py` | kickoff at or after now |
-| Hot List, global (served from the feed cache) | `get_recommended_fixtures` in `backend/services/queries.py` | kickoff at or after now minus 4 hours, any status |
-| Hot List, one tournament | `recommended_fixtures` in `eligibility.py` | kickoff at or after now, any status; off when `TESTING=True` |
+| Feed off-season fallback | `eligible_fixtures` in `eligibility.py` | the rule |
+| Hot List, global (served from the feed cache) | `get_recommended_fixtures` in `backend/services/queries.py` | the rule |
+| Hot List, one tournament | `recommended_fixtures` in `eligibility.py` | the rule |
 | Homepage columns | `group_enriched_fixtures` in `backend/services/enrichment.py`, `processHydratedFixtures` in `frontend/js/app.js` | not Finished, and local date on or after today |
 | Team page, countries list | `get_future_fixtures_for_country` in `backend/crud/fixture.py`, `backend/routers/api_countries.py` | not Finished; no date check |
 
@@ -103,11 +103,11 @@ Eligibility decides which fixtures discovery may consider. It is wider than "upc
 2. kick off between 14 days ago and 30 days from now, and
 3. are not hidden by the unstamped rule.
 
-If that window is empty, it returns the next 100 fixtures with a kickoff at or after now. Each surface applies the upcoming rule on top. `backend/crud/fixture.py` only wraps these functions.
+If that window holds no upcoming fixture, it adds the next 100 upcoming ones and keeps the recent results. Each surface applies the upcoming rule on top. `backend/crud/fixture.py` only wraps these functions.
 
 ### Discovery feed
 
-`build_fixtures_feed_cache` in `backend/services/feed_builder.py` enriches the eligible fixtures and writes them to `backend/data/fixtures_feed_cache.json`. The file is a copy for speed ([ADR-0003](adr/0003-feed-caching-and-api-sync-strategy.md)); the database stays authoritative.
+`build_fixtures_feed_cache` in `backend/services/feed_builder.py` enriches the eligible fixtures and writes them to `backend/data/fixtures_feed_cache.json`. The file is a copy for speed ([ADR-0003](adr/0003-feed-caching-and-api-sync-strategy.md)); the database stays authoritative. It is the only cache of the feed and the Hot List: neither is kept in memory between requests. A request with a `tournament_id` reads the database.
 
 **Homepage.** `/api/fixtures` groups the feed in the viewer's time zone (`group_enriched_fixtures`):
 
@@ -115,7 +115,7 @@ If that window is empty, it returns the next 100 fixtures with a kickoff at or a
 - This week, the seven days after tomorrow: matches scoring 65 or more, best first, up to 8, when at least 3 qualify. Otherwise the 7 best matches of those days.
 - Finished: the 30 latest results.
 
-**Hot List.** The page is `/recommended` and the API is `/api/fixtures/recommended`. It lists upcoming fixtures scoring 65 or more, best first. If fewer than 7 qualify, it shows the 7 best upcoming fixtures instead (`select_recommended`, `RECOMMENDED_MIN_SCORE` and `RECOMMENDED_MIN_COUNT` in `eligibility.py`). The fallback draws only from upcoming fixtures.
+**Hot List.** The page is `/recommended` and the API is `/api/fixtures/recommended`. It lists eligible fixtures that are upcoming and score 65 or more, best first. If fewer than 7 qualify, it shows the 7 best upcoming fixtures instead (`select_recommended`, `RECOMMENDED_MIN_SCORE` and `RECOMMENDED_MIN_COUNT` in `eligibility.py`). The fallback draws only from upcoming fixtures.
 
 ### Tiers
 
@@ -136,7 +136,7 @@ Show an empty state. Do not fill the gap with past, stale or invented matches (A
 
 - **Off-season.** If nothing falls in Today, Tomorrow or This week but later fixtures exist in the feed, the homepage shows the best 8 matches from the next match date through 8 days later. A notice says "Off-season" and gives that date. The label makes this honest.
 - **Hot List.** With no upcoming fixtures, the list is empty and the page says so. ADR-0005 calls the feed "guaranteed non-empty", but that holds only while upcoming fixtures exist.
-- **Feed cache.** If a rebuild finds no fixtures while active tournaments exist, the builder keeps the previous file instead of writing an empty one (AGENTS.md section 4). This guards against a failed build. It does not make old rows upcoming: the upcoming rule still applies when they are shown.
+- **Feed cache.** If a rebuild finds no fixtures while active tournaments exist, the builder keeps the previous file instead of writing an empty one (AGENTS.md section 4). With no previous file, it writes nothing, and requests try again after a minute. This guards against a failed build. It does not make old rows upcoming: the upcoming rule still applies when they are shown.
 
 ### Exploration
 
@@ -156,12 +156,10 @@ Places where the code does not yet follow the rules above, and the issue that fi
 
 | Gap | Issue |
 | --- | --- |
-| The Hot List checks "upcoming" two ways: now minus 4 hours with any status (cache path), or now (database path). `TESTING=True` turns the date check off. | #193 |
-| The off-season fallback runs only when the 30-day window is empty. A window that holds only results skips it. | #193 |
-| The homepage date check keeps a Scheduled match whose kickoff passed earlier today. | None yet. #193's today-edge tests are the closest. |
+| The homepage date check keeps a Scheduled match whose kickoff passed earlier today. | None yet. |
 | The team page and the countries list treat any unfinished match as future, so a stale Scheduled row can show as "next match". | #194 |
 | The team page and the countries list do not apply the unstamped rule. | #194 |
-| The tier rule exists in several places. The homepage week (3 to qualify, then top 8, else top 7) and the Hot List (top 7) use different fallbacks. | #196, #193 |
+| The tier rule exists in several places. The homepage week (3 to qualify, then top 8, else top 7) and the Hot List (top 7) use different fallbacks. | #196 |
 | Must Watch starts at 71.7 in code and at 72.0 in ADR-0005 and CONTEXT.md. | #233 |
 | ADR-0005's window promotion (top 2 or top 5 of the 8-day window) is not implemented. Tiers come from the score alone. | None. #196 keeps today's behaviour. |
 | Context labels reach no page: the homepage ignores them and the Hot List API never sets them. | #196 (rank in every payload) |

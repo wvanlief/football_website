@@ -23,6 +23,7 @@ os.environ["ADMIN_TOKEN"] = "test-admin-token"
 
 from backend.database import Base, get_db, SessionLocal
 from backend.main import app
+from backend.services import feed_builder
 
 _LOCAL_HOSTS = {None, "", "localhost", "127.0.0.1", "::1", "testserver"}
 _real_getaddrinfo = socket.getaddrinfo
@@ -43,6 +44,15 @@ def no_network(monkeypatch):
     spend its daily quota, and pass or fail with the provider's uptime.
     """
     monkeypatch.setattr(socket, "getaddrinfo", _local_only_getaddrinfo)
+
+
+@pytest.fixture(autouse=True)
+def private_feed_cache(tmp_path, monkeypatch):
+    """Give each test its own feed file, absent at first, so tests run the cache path of production."""
+    cache_path = tmp_path / "fixtures_feed_cache.json"
+    monkeypatch.setattr(feed_builder, "CACHE_FILE_PATH", str(cache_path))
+    monkeypatch.setattr(feed_builder, "_next_build_at", 0.0)
+    return cache_path
 
 
 @pytest.fixture(scope="function")

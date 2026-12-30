@@ -2,6 +2,7 @@ from typing import Optional
 from sqlalchemy.orm import Session, joinedload, aliased
 from backend.database import Fixture, Team, Tournament
 from backend.services.eligibility import (
+    RECOMMENDED_MIN_SCORE,
     active_tournament_ids,
     eligible_fixtures,
     recommended_fixtures,
@@ -52,7 +53,7 @@ def count_fixtures(db: Session) -> int:
 def get_recommended_fixtures(
     db: Session,
     tournament_id: int = None,
-    min_score: float = 65.0,
+    min_score: float = RECOMMENDED_MIN_SCORE,
     min_count: int = 0,
     include_past: bool = False,
     now=None,

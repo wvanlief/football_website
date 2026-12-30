@@ -20,7 +20,7 @@ def app_engine(tmp_path, monkeypatch):
     engine = create_engine("sqlite:///" + (tmp_path / "app.db").as_posix(), poolclass=NullPool)
     monkeypatch.setenv("TESTING", "False")
     monkeypatch.setattr(database, "engine", engine)
-    monkeypatch.setattr("backend.main.load_precalculated_feed_cache", lambda: {"fixtures": []})
+    monkeypatch.setattr("backend.main.load_or_build_feed_cache", lambda db: {"fixtures": []})
     return engine
 
 

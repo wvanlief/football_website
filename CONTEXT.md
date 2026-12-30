@@ -18,7 +18,7 @@
 - Public surfaces and routes: `docs/site-map.md`.
 
 ## Performance & Pre-Calculated Feed Caching
-- **Pre-Calculated Feed JSON**: `/api/fixtures` reads from a pre-built static JSON document (`fixtures_feed_cache.json`) built by a background worker. Zero live DB scans on HTTP requests.
+- **Pre-Calculated Feed JSON**: The homepage, `/api/fixtures` and `/api/fixtures/recommended` read from a pre-built JSON document (`fixtures_feed_cache.json`), rebuilt by the updater. It is the only cache of fixtures. A request scans the database only when the file is missing (one build, shared by concurrent requests) or when it passes a `tournament_id`.
 - **Twice-Weekly Heavy Enrichment**: Heavy fixture enrichment (narrative scoring, ELO calculations, competitiveness) runs twice a week (Monday/Friday). Score updates read existing pre-computed fields.
 
 ## Multi-Source Fixture Ingestion

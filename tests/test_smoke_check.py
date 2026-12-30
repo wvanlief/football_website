@@ -42,7 +42,7 @@ class Site:
     def set_feed(self, fixtures):
         # The app's own homepage, so a change to the embedded feed shows here before it shows in production.
         feed = {"updated_at": "", "total_fixtures": len(fixtures), "fixtures": fixtures}
-        self.monkeypatch.setattr(pages, "load_precalculated_feed_cache", lambda: feed)
+        self.monkeypatch.setattr(pages, "load_or_build_feed_cache", lambda db: feed)
         self.answers["/"] = [(200, pages.get_index(db=None).body.decode())]
 
     def set_tournament(self, status):

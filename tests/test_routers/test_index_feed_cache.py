@@ -14,7 +14,7 @@ def test_index_serves_zero_fixture_cache_without_rebuilding(client, monkeypatch,
     def forbid_rebuild(*_args, **_kwargs):
         raise AssertionError("index rebuilt a cache that already existed")
 
-    monkeypatch.setattr("backend.routers.pages.build_fixtures_feed_cache", forbid_rebuild)
+    monkeypatch.setattr("backend.services.feed_builder.build_fixtures_feed_cache", forbid_rebuild)
 
     first = client.get("/")
     second = client.get("/")
@@ -31,12 +31,12 @@ def test_index_rebuilds_once_when_the_cache_file_is_missing(client, monkeypatch,
     payload = {"updated_at": "built", "total_fixtures": 0, "fixtures": []}
     calls = []
 
-    def build(_db):
+    def build(_db, now=None):
         calls.append(1)
         cache_path.write_text(json.dumps(payload), encoding="utf-8")
         return payload
 
-    monkeypatch.setattr("backend.routers.pages.build_fixtures_feed_cache", build)
+    monkeypatch.setattr("backend.services.feed_builder.build_fixtures_feed_cache", build)
 
     first = client.get("/")
     second = client.get("/")
@@ -50,8 +50,8 @@ def test_index_rebuilds_once_when_the_cache_file_is_missing(client, monkeypatch,
 def test_lifespan_skips_feed_warm_while_testing(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        "backend.main.build_fixtures_feed_cache",
-        lambda db: calls.append(db),
+        "backend.services.feed_builder.build_fixtures_feed_cache",
+        lambda db, now=None: calls.append(db),
     )
 
     async def _enter():
@@ -72,10 +72,9 @@ def test_lifespan_warms_a_missing_cache_outside_tests(monkeypatch):
             calls.append("closed")
 
     monkeypatch.setattr("backend.main.SessionLocal", lambda: _Session())
-    monkeypatch.setattr("backend.main.load_precalculated_feed_cache", lambda: None)
     monkeypatch.setattr(
-        "backend.main.build_fixtures_feed_cache",
-        lambda db: calls.append("built"),
+        "backend.services.feed_builder.build_fixtures_feed_cache",
+        lambda db, now=None: calls.append("built"),
     )
 
     async def _enter():
@@ -97,12 +96,12 @@ def test_lifespan_keeps_a_zero_fixture_cache(monkeypatch):
 
     monkeypatch.setattr("backend.main.SessionLocal", lambda: _Session())
     monkeypatch.setattr(
-        "backend.main.load_precalculated_feed_cache",
+        "backend.services.feed_builder.load_precalculated_feed_cache",
         lambda: {"total_fixtures": 0, "fixtures": []},
     )
     monkeypatch.setattr(
-        "backend.main.build_fixtures_feed_cache",
-        lambda db: calls.append("built"),
+        "backend.services.feed_builder.build_fixtures_feed_cache",
+        lambda db, now=None: calls.append("built"),
     )
 
     async def _enter():
@@ -123,12 +122,11 @@ def test_lifespan_still_starts_when_feed_warm_fails(monkeypatch):
             closed.append(True)
 
     monkeypatch.setattr("backend.main.SessionLocal", lambda: _Session())
-    monkeypatch.setattr("backend.main.load_precalculated_feed_cache", lambda: None)
 
-    def explode(_db):
+    def explode(_db, now=None):
         raise RuntimeError("enrichment failed")
 
-    monkeypatch.setattr("backend.main.build_fixtures_feed_cache", explode)
+    monkeypatch.setattr("backend.services.feed_builder.build_fixtures_feed_cache", explode)
 
     async def _enter():
         async with lifespan(app):

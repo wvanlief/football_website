@@ -12,7 +12,6 @@ from backend.services.knockout import propagate_knockout_fixtures
 from backend.services.queries import (
     evaluate_nations_league_promotions,
     fixtures_in_match_window,
-    invalidate_fixtures_cache,
     score_text,
 )
 
@@ -313,7 +312,6 @@ def _patch_cached_scores(patches: list[dict]) -> None:
     try:
         from backend.services.feed_builder import patch_feed_cache_scores
         patch_feed_cache_scores(patches)
-        invalidate_fixtures_cache()
     except Exception as exc:
         print(f"Warning: Failed to patch feed cache scores: {exc}")
 
