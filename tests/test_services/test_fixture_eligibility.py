@@ -343,7 +343,7 @@ def test_eligible_hides_scheduled_unstamped_once_tournament_is_stamped(db_sessio
     assert draw_row.id not in ids
 
     recommended = crud_fixture.get_recommended_fixtures(
-        db_session, tournament_id=tourney.id, min_score=0.0, include_past=True
+        db_session, tournament_id=tourney.id, min_score=0.0, include_past=True, now=now_utc
     )
     rec_ids = {f.id for f in recommended}
     assert stamped.id in rec_ids

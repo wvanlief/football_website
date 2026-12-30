@@ -9,16 +9,19 @@ class OddsSchema(BaseModel):
 
 class WatchabilitySchema(BaseModel):
     overall: float
-    competitiveness: float
-    odds: float
-    form: float
-    narrative: float
+    competitiveness: Optional[float] = None
+    odds: Optional[float] = None
+    form: Optional[float] = None
+    narrative: Optional[float] = None
     percentile: Optional[float] = None
     tier: Optional[str] = None
     context_label: Optional[str] = None
 
 class FixtureOut(BaseModel):
     id: int
+    tournament_id: Optional[int] = None
+    competition_name: Optional[str] = None
+    competition_badge: Optional[str] = None
     home_team: TeamOut
     away_team: TeamOut
     date: str
@@ -29,7 +32,7 @@ class FixtureOut(BaseModel):
     group_name: Optional[str] = None
     status: str
     score: Optional[str] = None
-    odds: OddsSchema
+    odds: Optional[OddsSchema] = None
     watchability: WatchabilitySchema
     reasons: List[str] = []
 
@@ -67,6 +70,6 @@ class CalendarFixtureOut(BaseModel):
     stage: str
     status: str
     score: Optional[str] = None
-    watchability_score: float
+    watchability_score: Optional[float] = None
 
     model_config = ConfigDict(from_attributes=True)

@@ -6,6 +6,7 @@ from backend.database import Team, TournamentTeam, Fixture, Tournament, Competit
 import backend.crud.fixture as crud_fixture
 import backend.crud.team as crud_team
 from backend.services.ingestion.normalized_match import table_stage_for_competition
+from backend.services.ratings import rating_fields
 
 
 def recalculate_tournament_team_standings(db: Session, tournament_id: int):
@@ -130,7 +131,7 @@ def calculate_standings(db: Session, group_letter: str, tournament_id: int = Non
             "goals_against": 0,
             "goal_difference": 0,
             "points": 0,
-            "elo": t.elo,
+            **rating_fields(t),
             "logo_url": t.badge_url,
             "api_id": t.api_id,
         })

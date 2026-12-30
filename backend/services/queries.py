@@ -4,8 +4,6 @@ Read-path functions that load fixtures, standings, and team details for the
 HTTP API. Enrichment and grouping live in ``enrichment.py``; knockout
 propagation lives in ``knockout.py``.
 """
-import os
-import time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -16,7 +14,10 @@ import backend.crud.fixture as crud_fixture
 import backend.crud.player as crud_player
 import backend.crud.team as crud_team
 from backend.services.eligibility import (
+    RECOMMENDED_MIN_COUNT,
+    RECOMMENDED_MIN_SCORE,
     eligible_fixtures,
+    is_upcoming,
     recommended_fixtures as eligible_recommended_fixtures,
     scheduled_unstamped_clause,
     select_recommended,
@@ -26,26 +27,17 @@ from backend.services.enrichment import (
     get_timezone,
     group_enriched_fixtures,
     localize_fixture_display,
+    parse_fixture_datetime,
 )
-from backend.services.ingestion.normalized_match import STOPPED_STATUSES
+from backend.services.feed_builder import load_or_build_feed_cache
 from backend.services.knockout import resolve_placeholder_name
+from backend.services.ratings import current_rating, rating_fields
 from backend.services.simulation import get_probabilities
 from backend.services.standings import (
     calculate_points_needed_to_guarantee_top_2,
     calculate_standings,
     table_stage_for_competition,
 )
-
-
-_FIXTURES_CACHE = {}
-_RECOMMENDED_CACHE = {}
-_CACHE_TTL = 60  # seconds
-
-
-def invalidate_fixtures_cache():
-    """Clears in-memory fixture response caches."""
-    _FIXTURES_CACHE.clear()
-    _RECOMMENDED_CACHE.clear()
 
 
 MATCH_WINDOW_LOOKBACK = timedelta(hours=3)
@@ -114,137 +106,72 @@ def list_match_window_scores(db: Session) -> list[dict]:
     return rows
 
 
+def _enrich_tournament_fixtures(db: Session, fixtures: list[Fixture], tournament_id: int, target_tz: ZoneInfo) -> list[dict]:
+    """Enrich fixtures of one tournament, with players and groups preloaded to avoid N+1 queries."""
+    contracts = db.query(PlayerContract).options(joinedload(PlayerContract.player)).filter(
+        PlayerContract.is_active == True
+    ).all()
+    team_players_map = {}
+    for c in contracts:
+        team_players_map.setdefault(c.team_id, []).append(c.player)
+
+    tts = db.query(TournamentTeam).filter(TournamentTeam.tournament_id == tournament_id).all()
+    team_group_map = {(tt.tournament_id, tt.team_id): tt.group_name for tt in tts}
+    return [enrich_fixture(f, db, target_tz, team_players_map, team_group_map) for f in fixtures]
+
+
 def get_grouped_fixtures(db: Session, tz_str: str, tournament_id: int = None, now: datetime | None = None) -> dict:
     """
-    Returns fixtures grouped by time buckets (today, tomorrow, this_week, finished).
-    Includes off-season detection and uses in-memory caching for performance.
+    Returns fixtures grouped by time buckets (today, tomorrow, this_week, finished), with off-season detection.
+    Without a tournament, reads the pre-calculated feed cache; with one, reads the database.
     """
-    use_cache = os.getenv("TESTING") != "True"
-    cache_key = (tz_str, tournament_id)
-    cached_at = time.time()
-    if use_cache and cache_key in _FIXTURES_CACHE:
-        cached_time, cached_payload = _FIXTURES_CACHE[cache_key]
-        if cached_at - cached_time < _CACHE_TTL:
-            return cached_payload
-
     target_tz = get_timezone(tz_str)
     now_utc = now or datetime.now(timezone.utc)
-    if now_utc.tzinfo is None:
-        now_utc = now_utc.replace(tzinfo=timezone.utc)
 
-    # Fast path for global feed using pre-calculated JSON cache (bypassed in test environment)
-    if tournament_id is None and use_cache:
-        from backend.services.feed_builder import load_precalculated_feed_cache, build_fixtures_feed_cache
-        feed_cache = load_precalculated_feed_cache()
-        if not feed_cache:
-            feed_cache = build_fixtures_feed_cache(db)
+    if tournament_id is None:
+        feed = load_or_build_feed_cache(db, now=now_utc) or {}
+        return group_enriched_fixtures(
+            feed.get("fixtures", []), target_tz, now_dt=now_utc, updated_at=feed.get("updated_at")
+        )
 
-        cached_list = feed_cache.get("fixtures", []) if feed_cache else []
-        payload = group_enriched_fixtures(cached_list, target_tz, now_dt=now_utc, updated_at=feed_cache.get("updated_at") if feed_cache else None)
-        _FIXTURES_CACHE[cache_key] = (cached_at, payload)
-        return payload
-
-    # Specific tournament path or live test environment
     fixtures = eligible_fixtures(db, tournament_id=tournament_id, now_utc=now_utc)
-    tts = db.query(TournamentTeam).filter(TournamentTeam.tournament_id == tournament_id).all() if tournament_id else db.query(TournamentTeam).all()
-
-    contracts = db.query(PlayerContract).options(joinedload(PlayerContract.player)).filter(
-        PlayerContract.is_active == True
-    ).all()
-    team_players_map = {}
-    for c in contracts:
-        team_players_map.setdefault(c.team_id, []).append(c.player)
-
-    team_group_map = {(tt.tournament_id, tt.team_id): tt.group_name for tt in tts}
-    enriched_fixtures = [enrich_fixture(f, db, target_tz, team_players_map, team_group_map) for f in fixtures]
-
-    payload = group_enriched_fixtures(enriched_fixtures, target_tz, now_dt=now_utc, updated_at=now_utc.isoformat())
-    if use_cache:
-        _FIXTURES_CACHE[cache_key] = (cached_at, payload)
-    return payload
+    enriched = _enrich_tournament_fixtures(db, fixtures, tournament_id, target_tz)
+    return group_enriched_fixtures(enriched, target_tz, now_dt=now_utc, updated_at=now_utc.isoformat())
 
 
-def get_recommended_fixtures(db: Session, tz_str: str, tournament_id: int = None, min_score: float = 65.0, min_count: int = 7, now: datetime | None = None) -> list:
+def get_recommended_fixtures(
+    db: Session,
+    tz_str: str,
+    tournament_id: int = None,
+    min_score: float = RECOMMENDED_MIN_SCORE,
+    min_count: int = RECOMMENDED_MIN_COUNT,
+    now: datetime | None = None,
+) -> list:
     """
-    Returns a list of high-watchability fixtures in Recommended+ tier with guaranteed Top 7 fallback.
-    Preloads player and group data to avoid N+1 queries.
+    Returns upcoming fixtures in the Recommended+ tier, or the best ``min_count`` when fewer qualify.
+    Without a tournament, reads the pre-calculated feed cache; with one, reads the database.
     """
-    use_cache = os.getenv("TESTING") != "True"
-    cache_key = (tz_str, tournament_id, min_score, min_count)
-    cached_at = time.time()
-    if use_cache and cache_key in _RECOMMENDED_CACHE:
-        cached_time, cached_payload = _RECOMMENDED_CACHE[cache_key]
-        if cached_at - cached_time < _CACHE_TTL:
-            return cached_payload
-
     target_tz = get_timezone(tz_str)
-
-    # Fast path for global recommended feed using pre-calculated JSON cache
-    if tournament_id is None and use_cache:
-        from backend.services.feed_builder import load_precalculated_feed_cache, build_fixtures_feed_cache
-        feed_cache = load_precalculated_feed_cache()
-        if not feed_cache:
-            feed_cache = build_fixtures_feed_cache(db)
-        if feed_cache:
-            all_cached = feed_cache.get("fixtures", [])
-            now_utc = now or datetime.now(timezone.utc)
-            if now_utc.tzinfo is None:
-                now_utc = now_utc.replace(tzinfo=timezone.utc)
-            future_cached = []
-            for f in all_cached:
-                if f.get("status") in STOPPED_STATUSES:
-                    continue
-                dt_str = f.get("date")
-                if dt_str:
-                    try:
-                        f_dt = datetime.fromisoformat(dt_str.replace("Z", "+00:00"))
-                        if f_dt >= now_utc - timedelta(hours=4):
-                            future_cached.append(f)
-                    except Exception:
-                        future_cached.append(f)
-                else:
-                    future_cached.append(f)
-
-            recs = select_recommended(
-                future_cached,
-                lambda row: row.get("watchability", {}).get("overall", 0),
-                min_score=min_score,
-                min_count=min_count,
-            )
-            recs = [localize_fixture_display(f, target_tz) for f in recs]
-            _RECOMMENDED_CACHE[cache_key] = (cached_at, recs)
-            return recs
-
     now_utc = now or datetime.now(timezone.utc)
-    if now_utc.tzinfo is None:
-        now_utc = now_utc.replace(tzinfo=timezone.utc)
-    if tournament_id is not None:
-        fixtures = eligible_recommended_fixtures(
-            db, tournament_id=tournament_id, min_score=min_score, min_count=min_count, now=now_utc
+
+    if tournament_id is None:
+        feed = load_or_build_feed_cache(db, now=now_utc) or {}
+        upcoming = [
+            f for f in feed.get("fixtures", [])
+            if is_upcoming(f.get("status"), parse_fixture_datetime(f.get("date")), now_utc)
+        ]
+        recs = select_recommended(
+            upcoming,
+            lambda row: row.get("watchability", {}).get("overall") or 0,
+            min_score=min_score,
+            min_count=min_count,
         )
-        tts = db.query(TournamentTeam).filter(TournamentTeam.tournament_id == tournament_id).all()
-    else:
-        fixtures = eligible_recommended_fixtures(
-            db, tournament_id=None, min_score=min_score, min_count=min_count, now=now_utc
-        )
-        tts = db.query(TournamentTeam).all()
+        return [localize_fixture_display(f, target_tz) for f in recs]
 
-    # Preload maps to avoid N+1 queries
-    contracts = db.query(PlayerContract).options(joinedload(PlayerContract.player)).filter(
-        PlayerContract.is_active == True
-    ).all()
-    team_players_map = {}
-    for c in contracts:
-        team_players_map.setdefault(c.team_id, []).append(c.player)
-
-    team_group_map = {}
-    for tt in tts:
-        team_group_map[(tt.tournament_id, tt.team_id)] = tt.group_name
-
-    result = [enrich_fixture(f, db, target_tz, team_players_map, team_group_map) for f in fixtures]
-    if use_cache:
-        _RECOMMENDED_CACHE[cache_key] = (cached_at, result)
-    return result
+    fixtures = eligible_recommended_fixtures(
+        db, tournament_id=tournament_id, min_score=min_score, min_count=min_count, now=now_utc
+    )
+    return _enrich_tournament_fixtures(db, fixtures, tournament_id, target_tz)
 
 
 def get_country_details(db: Session, country_name: str, tz_str: str, tournament_id: int = None) -> dict:
@@ -305,7 +232,7 @@ def get_country_details(db: Session, country_name: str, tz_str: str, tournament_
 
     if len(form_results) < 5:
         remaining = 5 - len(form_results)
-        elo = team.elo
+        elo = current_rating(team)
         if elo >= 2000:
             pad = ["W", "W", "W", "D", "W"]
         elif elo >= 1850:
@@ -348,7 +275,7 @@ def get_country_details(db: Session, country_name: str, tz_str: str, tournament_
 
     return {
         "name": team.name,
-        "elo": team.elo,
+        **rating_fields(team),
         "logo_url": team.badge_url,
         "group_name": group_name,
         "group_rank": rank,
@@ -453,7 +380,7 @@ def get_group_details(db: Session, group_letter: str, tz_str: str, tournament_id
     team_names = [s["name"] for s in standings]
     table_stage = table_stage_for_competition(tourney.competition if tourney else None)
     fixtures = crud_fixture.get_fixtures_for_group(
-        db, team_names, tournament_id=tournament_id, stage=table_stage
+        db, team_names, tournament_id=tournament_id, stage=table_stage, with_odds=True
     )
 
     # Preload maps to avoid N+1 queries

@@ -6,7 +6,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.database import check_schema, open_session
-from backend.services.feed_builder import build_fixtures_feed_cache, load_precalculated_feed_cache
+from backend.services.feed_builder import load_or_build_feed_cache
 from backend.routers.pages import router as pages_router
 from backend.routers.api_fixtures import router as fixtures_router
 from backend.routers.api_groups import router as groups_router
@@ -24,8 +24,7 @@ async def lifespan(app: FastAPI):
         check_schema()
         db = open_session()
         try:
-            if not load_precalculated_feed_cache():
-                build_fixtures_feed_cache(db)
+            load_or_build_feed_cache(db)
         except Exception as e:
             print(f"Warning: Failed to warm feed cache at startup: {e}")
         finally:

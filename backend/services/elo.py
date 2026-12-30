@@ -6,12 +6,13 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from html.parser import HTMLParser
 from sqlalchemy.orm import Session
-from backend.database import Team, Fixture, FixtureOdds, EloHistory, Competition
-from backend.database import ODDS_SOURCE_BOOKMAKER, ODDS_SOURCE_MODEL
-from backend.scoring import score
+from backend.database import ELO_BASIS_BASELINE, Team, EloHistory, Competition
 from backend.utils import fetch_url_with_retry
 from backend.services.ingestion.normalizer import NameNormalizer, fold_name
-from backend.services.odds import calculate_default_odds
+from backend.services.ratings import (
+    current_rating, elo_to_form, is_rated, regional_baselines, set_provider_rating,
+)
+from backend.services.rescoring import rescore_upcoming
 
 # A fuzzy match is used only at or above this confidence. An approved row below
 # it needs a "reviewed_by" marker. Measured on elo_name_review.json and the stored
@@ -25,15 +26,6 @@ CLUBELO_RANKING_URL = "https://clubelo.com/Ranking"
 # Fewer clubs than this means the source is broken or cut short.
 CLUBELO_MIN_CLUBS = 500
 RESERVE_SIDE_SUFFIXES = (" B", " II", " U21", " U23")
-
-def elo_to_form(elo: float) -> float:
-    """
-    Calculates form score from ELO rating, clamped between 45.0 and 95.0, rounded to 1 decimal place.
-    Base form is 50.0 at 1500 ELO, scaling by 0.05 per ELO point.
-    """
-    if elo is None:
-        elo = 1500.0
-    return round(min(95.0, max(45.0, 50.0 + (float(elo) - 1500.0) * 0.05)), 1)
 
 def fetch_current_elo_ratings() -> dict[str, int]:
     """
@@ -378,12 +370,12 @@ def review_elo_matches(db: Session, output_path: str = ELO_REVIEW_PATH) -> bool:
             row = dict(prev_item)
             if row.get("status") == "approved":
                 row.setdefault("confidence", 1.0)
-                row["elo"] = clubelo_ratings.get(row.get("clubelo_name"), row.get("elo", 1500))
+                row["elo"] = clubelo_ratings.get(row.get("clubelo_name"), row.get("elo"))
             review_list.append(row)
         else:
             candidates = [name for name, club in owned_by.items() if club in (None, team.name)]
             best_name, confidence = fuzzy_match_team(team.name, candidates, cutoff=SUGGEST_CONFIDENCE)
-            elo_val = clubelo_ratings.get(best_name, 1500)
+            elo_val = clubelo_ratings.get(best_name)
             status = "approved" if confidence >= AUTO_APPROVE_CONFIDENCE else "needs_review"
 
             review_list.append({
@@ -437,9 +429,55 @@ def record_elo_history(db: Session, team_id: int, elo_rating: int, recorded_at: 
         db.add(history)
         return history
 
-def apply_elo_matches(db: Session, file_path: str) -> bool:
+def _apply_ratings(db: Session, ratings: list[tuple[Team, int]], now: datetime) -> set[int]:
+    """Store provider ratings, then re-price and re-score the upcoming fixtures of the teams that moved.
+
+    Returns the ids of those teams. All of it is kept or none: a rating stored
+    without its scores would look unchanged to the next run, which would then
+    never repair them. Does not commit.
+    """
+    with db.begin_nested():
+        moved = set()
+        for team, elo in ratings:
+            if set_provider_rating(team, elo):
+                moved.add(team.id)
+            record_elo_history(db, team.id, elo, now)
+        rescored = rescore_upcoming(db, team_ids=moved, reprice=True, now=now)
+    print(f"{len(moved)} teams changed rating; re-scored {rescored} fixtures.")
+    return moved
+
+
+def refresh_baselines(db: Session, now: datetime | None = None) -> set[int]:
+    """Give every team that no provider rates its regional baseline.
+
+    Upcoming fixtures of the teams that moved are re-priced and re-scored, all
+    or nothing. Returns the ids of those teams. Does not commit.
+
+    No EloHistory is written: the history holds provider ratings, and its
+    newest club row is what stops a second ClubElo sync on the same day.
+    """
+    db.flush()
+    teams = db.query(Team).filter(Team.elo_basis == ELO_BASIS_BASELINE).all()
+    baselines = regional_baselines(db, teams)
+    with db.begin_nested():
+        moved = set()
+        for team in teams:
+            elo = baselines[team.id]
+            form = elo_to_form(elo)
+            if (team.elo, team.form_score) != (elo, form):
+                team.elo, team.form_score = elo, form
+                moved.add(team.id)
+        if moved:
+            rescored = rescore_upcoming(db, team_ids=moved, reprice=True, now=now)
+            print(f"{len(moved)} unrated teams took their regional baseline; re-scored {rescored} fixtures.")
+    return moved
+
+
+def apply_elo_matches(db: Session, file_path: str, now: datetime | None = None) -> bool:
     """Applies verified ELO mappings from elo_name_review.json to DB.
 
+    Re-scores only the upcoming fixtures of teams whose rating moved, in the
+    same transaction as the ratings. ``cli recalculate`` re-scores the rest.
     Returns False when the review file is missing.
     """
     if not os.path.exists(file_path):
@@ -449,8 +487,7 @@ def apply_elo_matches(db: Session, file_path: str) -> bool:
     with open(file_path, "r", encoding="utf-8") as f:
         review_list = json.load(f)
         
-    now_time = datetime.now(timezone.utc)
-    count = 0
+    ratings = []
     for item in review_list:
         if item.get("status") == "approved":
             api_name = item.get("api_football_name")
@@ -458,58 +495,19 @@ def apply_elo_matches(db: Session, file_path: str) -> bool:
             elo = item.get("elo")
             
             team = db.query(Team).filter(Team.name == api_name, Team.team_type == "Club").first()
-            if team:
-                team.elo = elo
-                team.form_score = elo_to_form(elo)
-                
-                record_elo_history(db, team.id, elo, now_time)
-                count += 1
+            if team and elo is not None:
+                ratings.append((team, elo))
                 print(f"Applied ELO {elo} to {api_name} (mapped from {clubelo_name})")
                 
+    _apply_ratings(db, ratings, now or datetime.now(timezone.utc))
     db.commit()
-    print(f"Successfully applied ELO ratings to {count} teams.")
-
-    all_fixtures = db.query(Fixture).all()
-    print(f"Recalculating odds & watchability scores for {len(all_fixtures)} fixtures...")
-    for f in all_fixtures:
-        if f.home_team and f.away_team:
-            comp = f.tournament.competition if f.tournament else None
-            home_adv = comp.home_advantage_elo if (comp and comp.home_advantage_elo is not None) else 100
-            neutral = comp.neutral_venue if comp else False
-            
-            h_odds, d_odds, a_odds = calculate_default_odds(
-                f.home_team.elo or 1500, 
-                f.away_team.elo or 1500, 
-                neutral_venue=neutral, 
-                home_advantage=home_adv
-            )
-            
-            # Odds history is append-only: add a model row when the computed
-            # prices change, and never edit a row (bookmaker rows above all).
-            latest_model = max(
-                (o for o in f.odds_history if o.source != ODDS_SOURCE_BOOKMAKER),
-                key=lambda o: o.id,
-                default=None,
-            )
-            latest_prices = (
-                (latest_model.odds_home, latest_model.odds_draw, latest_model.odds_away)
-                if latest_model else None
-            )
-            if latest_prices != (h_odds, d_odds, a_odds):
-                f.odds_history.append(FixtureOdds(
-                    recorded_at=now_time,
-                    odds_home=h_odds,
-                    odds_draw=d_odds,
-                    odds_away=a_odds,
-                    source=ODDS_SOURCE_MODEL,
-                ))
-                db.flush()
-
-            score(f, db)
-            
-    db.commit()
-    print("Successfully updated default odds and watchability scores across all fixtures.")
+    print(f"Successfully applied ELO ratings to {len(ratings)} teams.")
     return True
+
+
+def _is_news(team: Team, fetched_elo: int) -> bool:
+    """A provider that confirms an estimate is news too: the team is rated from then on."""
+    return team.elo != fetched_elo or not is_rated(team)
 
 
 def sync_ratings_for_competition(db: Session, competition: Competition, now_time: datetime | None = None) -> int:
@@ -517,10 +515,11 @@ def sync_ratings_for_competition(db: Session, competition: Competition, now_time
 
     International / World Cup competitions pull eloratings.net. Club competitions
     pull ClubElo at most once per UTC day, using ``elo_name_review.json`` as a
-    name map. Returns the number of teams whose stored ELO changed.
+    name map. Upcoming fixtures of the teams whose ELO changed, or that got their
+    first provider rating, are re-scored. Returns the number of those teams.
     """
     now_time = now_time or datetime.now(timezone.utc)
-    updated = 0
+    changed = []
 
     if competition.type == "International" or (competition.name and "World Cup" in competition.name):
         live_elo = fetch_current_elo_ratings()
@@ -530,12 +529,9 @@ def sync_ratings_for_competition(db: Session, competition: Competition, now_time
         # (AS Monaco is "Monaco"), so only national teams may take these ratings.
         for team in db.query(Team).filter(Team.team_type == "National").all():
             fetched_elo = live_elo.get(team.name)
-            if fetched_elo is not None and team.elo != fetched_elo:
-                team.elo = fetched_elo
-                team.form_score = elo_to_form(fetched_elo)
-                record_elo_history(db, team.id, fetched_elo, now_time)
-                updated += 1
-        return updated
+            if fetched_elo is not None and _is_news(team, fetched_elo):
+                changed.append((team, fetched_elo))
+        return len(_apply_ratings(db, changed, now_time)) if changed else 0
 
     last_club_sync = (
         db.query(EloHistory)
@@ -558,16 +554,14 @@ def sync_ratings_for_competition(db: Session, competition: Competition, now_time
     for team in club_teams:
         clubelo_name = name_map.get(team.name, team.name)
         fetched_elo = club_ratings.get(clubelo_name)
-        if fetched_elo is not None and team.elo != fetched_elo:
-            team.elo = fetched_elo
-            team.form_score = elo_to_form(fetched_elo)
-            record_elo_history(db, team.id, fetched_elo, now_time)
-            updated += 1
-    if updated == 0 and club_teams:
+        if fetched_elo is not None and _is_news(team, fetched_elo):
+            changed.append((team, fetched_elo))
+    if changed:
+        _apply_ratings(db, changed, now_time)
+    elif club_teams:
         # An unchanged snapshot is the daily sync marker consumed by the guard above.
         marker_team = club_teams[0]
-        marker_elo = marker_team.elo if marker_team.elo is not None else 1500
-        record_elo_history(db, marker_team.id, marker_elo, now_time)
+        record_elo_history(db, marker_team.id, current_rating(marker_team), now_time)
         db.flush()
-    print(f"Successfully synced ClubElo ratings. Updated {updated} teams.")
-    return updated
+    print(f"Successfully synced ClubElo ratings. Updated {len(changed)} teams.")
+    return len(changed)

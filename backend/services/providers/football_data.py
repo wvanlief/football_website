@@ -216,7 +216,6 @@ class FootballDataProvider:
         db: Session,
         raw_team_info: dict,
         team_type: str = "Club",
-        default_elo: int = 1500,
         elo_source: Optional[str] = None,
         tournament_id: Optional[int] = None,
     ) -> Optional[Team]:
@@ -231,7 +230,6 @@ class FootballDataProvider:
             raw_name=club.name,
             external_id=club.external_id,
             team_type=team_type,
-            default_elo=default_elo,
             country_code=club.country_code,
             logo_url=club.crest_url,
             elo_source=elo_source,

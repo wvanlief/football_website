@@ -25,6 +25,7 @@ Stores the unique competition definition (persisting across seasons).
 Stores all team details (both club and national teams).
 * `team_type` (String, default: `"National"`): Differentiates between club and national teams. Allowed values: `"Club"`, `"National"`.
 * `elo_source` (String, default: `"eloratings"`): Source registry for ELO sync. Allowed values: `"clubelo"`, `"eloratings"`, `"manual"`.
+* `elo_basis` (String, default: `"baseline"`): What the stored `elo` is worth. `"provider"` for a ClubElo or eloratings.net rating, `"baseline"` for a regional estimate. See "Watchability Gating & Regional Baselines" in `CONTEXT.md`.
 * `api_id` (Integer, unique, Nullable): API-Football club id, used to build the crest URL. Ids from other providers belong in `external_team_mappings`.
 * **Uniqueness**: The global unique constraint on `Team.name` is replaced with a composite unique constraint `uq_team_name_country` on `(name, country_code)` to allow name reuse across different countries/contexts.
 * `country_code` (String, Nullable): Empty for a club whose provider gives no country. Older club codes are often abbreviations of the name (Parma is `PAR`): read it through `country_of` in `backend/services/ingestion/club_country.py`.
@@ -169,7 +170,7 @@ The background updates are managed by [updater.py](file:///c:/Users/user/Pycharm
    * Updates yesterday and today via one Football-Data.org matches query (`GET /v4/matches?dateFrom=&dateTo=`).
    * Other competitions use one API-Football call per date. Highlightly is asked once per date (all pages, up to 3 x 100 matches) for those API-Football lacks.
    * Fetches latest betting odds using The Odds API.
-   * Synchronizes team ELO ratings.
+   * Synchronizes team ELO ratings, and gives teams that no provider rates their regional baseline.
 2. **Live Score Update** (`python -m backend.services.updater --live`):
    * Runs frequently (e.g., every 2 minutes) during active match windows.
    * **Active Match-Window Gating**: Scans the database for fixtures scheduled to start in the next 15 minutes or that started within the last 3 hours. If none are found, it exits immediately without making external API requests.
@@ -187,7 +188,7 @@ FOOTBALL_DATA_ORG_KEY=your_football_data_org_key
 
 ### 4.3 ELO Gating Optimization
 To prevent unnecessary external HTTP requests:
-* **Club ELO Sync (ClubElo)**: Automatically gated to execute at most once per UTC day by checking the latest `EloHistory` records.
+* **Club ELO Sync (ClubElo)**: Automatically gated to execute at most once per UTC day by checking the latest `EloHistory` records. Regional baselines are never written there, so they cannot block that sync.
 * **National ELO Sync (eloratings.net)**: Only synced during active international matches.
 
 ---

@@ -275,11 +275,12 @@ document.addEventListener('DOMContentLoaded', () => {
             
             dayMatches.forEach(match => {
                 const compactMatch = document.createElement('div');
-                const ratingClass = getRatingClass(match.watchability_score);
-                const ratingText = getRatingText(match.watchability_score);
+                const hasScore = match.watchability_score != null;
+                const ratingClass = hasScore ? getRatingClass(match.watchability_score) : 'unrated';
+                const ratingNote = hasScore ? ` • Watchability: ${getRatingText(match.watchability_score)}` : '';
                 
                 compactMatch.className = `calendar-compact-match ${ratingClass}`;
-                compactMatch.setAttribute('title', `${match.home_team.name} vs ${match.away_team.name} (${kickoffText(match)} • Watchability: ${ratingText})`);
+                compactMatch.setAttribute('title', `${match.home_team.name} vs ${match.away_team.name} (${kickoffText(match)}${ratingNote})`);
                 
                 let statusHtml = '';
                 if (match.status === 'Finished') {

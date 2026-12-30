@@ -20,7 +20,7 @@ Furthermore, non-European clubs (MLS, CONMEBOL) lacked `ClubElo` ratings and def
    - **`backend-updater-cron` Railway Schedule**: Set to run **every 15 minutes** (`*/15 * * * *`) instead of every 5 minutes during active windows, consuming ~40 calls max on peak Saturdays (60%+ daily quota safety buffer).
 
 3. **Regional Baseline & Watchability Gating**:
-   - Apply regional baseline ELOs for CONMEBOL (~1600) and MLS (~1500).
+   - Apply regional baseline ELOs: 1620 for South America, 1520 for North America, 1500 elsewhere. `Team.elo_basis` marks them as estimates (#32, December 2026; this line first said ~1600 and ~1500).
    - Suppress non-European regular season matches from the global Hot List feed unless tagged as **Major Derbies**, late-stage knockouts, or filtered under the **Americas** region tab.
 
 ## Consequences

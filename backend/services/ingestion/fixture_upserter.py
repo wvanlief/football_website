@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, NamedTuple, Optional, Tuple, Any
+from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
 from backend.database import Fixture, FixtureOdds, Team, Tournament, TournamentTeam, Competition
@@ -10,8 +11,8 @@ from backend.services.ingestion.normalized_match import (
 from backend.services.ingestion.season import is_outside_season
 from backend.services.ingestion.team_resolver import AmbiguousClub, TeamResolver
 from backend.services.knockout import number_legs
-from backend.services.odds import calculate_default_odds
-from backend.services.lifecycle import record_match
+from backend.services.odds import add_model_odds
+from backend.services.lifecycle import is_settled, record_match
 
 
 class UpsertResult:
@@ -24,6 +25,7 @@ class UpsertResult:
         message: str = "",
         unsettled: Optional[List[int]] = None,
         refused: int = 0,
+        settled: Optional[List[int]] = None,
     ):
         self.created = created
         self.updated = updated
@@ -32,6 +34,8 @@ class UpsertResult:
         self.unsettled = unsettled or []
         # Payloads that kick off outside the tournament's season; not stored.
         self.refused = refused
+        # Ids of fixtures whose result is new in this batch.
+        self.settled = settled or []
         self.status = status
         self.message = message
 
@@ -61,7 +65,7 @@ class FixtureUpserter:
       group row never takes a knockout rematch), then ±12 hours, then stage.
     - Keeps the stamp of a higher-priority provider; the other fields are still updated.
     - Registers TournamentTeam associations when home/away teams are resolved.
-    - Adds default FixtureOdds with date deduplication (no duplicate odds entries for the same date).
+    - Adds model FixtureOdds once both teams are known, at most one per UTC date.
     - Writes kickoff, state and score through record_match(), which settles a Finished
       match. A Finished match without both scores is not settled; its fixture id is reported.
     - Numbers the legs of home-and-away ties, also when one leg was stored by an earlier batch.
@@ -70,6 +74,7 @@ class FixtureUpserter:
     def __init__(self, team_resolver: Optional[TeamResolver] = None):
         self.team_resolver = team_resolver or TeamResolver()
         self.unsettled: List[int] = []
+        self.settled: List[int] = []
 
     def upsert_fixture(
         self,
@@ -160,9 +165,11 @@ class FixtureUpserter:
             if home_team and fixture.home_team_id is None:
                 fixture.home_team_id = home_team.id
                 fixture.home_team_placeholder = None
+                db.expire(fixture, ["home_team"])
             if away_team and fixture.away_team_id is None:
                 fixture.away_team_id = away_team.id
                 fixture.away_team_placeholder = None
+                db.expire(fixture, ["away_team"])
 
             _write_stage(fixture, match, comp)
             if match.leg_number:
@@ -171,12 +178,17 @@ class FixtureUpserter:
             if not trusted and refused is not None:
                 refused[match.api_id] = fixture.id
 
-        outcome = record_match(fixture, match, db, trusted=trusted)
-        if match.status == "Finished" and outcome != "finished":
-            self.unsettled.append(fixture.id)
+        # Settling scores the fixture, so its odds come first.
+        self._ensure_fixture_odds(db, fixture)
 
-        # Add initial odds if creating or missing, using date deduplication
-        self._ensure_fixture_odds(db, fixture, home_team, away_team, comp)
+        is_new_result = not is_settled(fixture, match.home_score, match.away_score)
+        outcome = record_match(fixture, match, db, trusted=trusted)
+        db.flush()  # Sessions do not autoflush, and later matches look rows up by kickoff.
+        if match.status == "Finished":
+            if outcome != "finished":
+                self.unsettled.append(fixture.id)
+            elif is_new_result:
+                self.settled.append(fixture.id)
 
         return fixture, is_created
 
@@ -196,47 +208,23 @@ class FixtureUpserter:
             db, tournament, api_id, home_team, away_team, date_utc, stage, refused
         )
 
-    def _ensure_fixture_odds(
-        self,
-        db: Session,
-        fixture: Fixture,
-        home_team: Optional[Any],
-        away_team: Optional[Any],
-        competition: Optional[Competition]
-    ) -> bool:
+    def _ensure_fixture_odds(self, db: Session, fixture: Fixture) -> bool:
         """
-        Adds default odds for a fixture if no odds entry exists for the current date (date deduplication).
+        Adds model odds for a fixture if no odds entry exists for the current UTC date (date deduplication).
         Returns True if new odds row was added.
         """
-        now_time = datetime.now(timezone.utc)
-        record_date = now_time.date()
+        # recorded_at holds naive UTC, so the bounds are naive too.
+        now_time = datetime.now(timezone.utc).replace(tzinfo=None)
+        today = now_time.replace(hour=0, minute=0, second=0, microsecond=0)
+        recorded_today = db.query(exists().where(
+            FixtureOdds.fixture_id == fixture.id,
+            FixtureOdds.recorded_at >= today,
+            FixtureOdds.recorded_at < today + timedelta(days=1),
+        )).scalar()
+        if recorded_today:
+            return False
 
-        # Check if an odds snapshot was already recorded for this fixture today
-        existing = db.query(FixtureOdds).filter(
-            FixtureOdds.fixture_id == fixture.id
-        ).all()
-        for o in existing:
-            if o.recorded_at and o.recorded_at.date() == record_date:
-                return False
-
-        h_elo = home_team.elo if home_team and hasattr(home_team, "elo") else 1700
-        a_elo = away_team.elo if away_team and hasattr(away_team, "elo") else 1700
-
-        neutral = competition.neutral_venue if competition else True
-        home_adv = (competition.home_advantage_elo or 100) if competition else 100
-
-        odds_h, odds_d, odds_a = calculate_default_odds(h_elo, a_elo, neutral_venue=neutral, home_advantage=home_adv)
-
-        init_odds = FixtureOdds(
-            fixture_id=fixture.id,
-            recorded_at=now_time,
-            odds_home=odds_h,
-            odds_draw=odds_d,
-            odds_away=odds_a
-        )
-        db.add(init_odds)
-        db.flush()
-        return True
+        return add_model_odds(db, fixture, now_time)
 
     def upsert_fixtures(
         self,
@@ -253,6 +241,7 @@ class FixtureUpserter:
         created_count = 0
         updated_count = 0
         self.unsettled = []
+        self.settled = []
         refused: Dict[str, int] = {}
         comp = competition or (tournament.competition if tournament else None)
 
@@ -291,6 +280,7 @@ class FixtureUpserter:
             updated=updated_count,
             unsettled=list(self.unsettled),
             refused=refused_count,
+            settled=list(self.settled),
         )
 
     def _refuse_other_seasons(

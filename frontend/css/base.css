@@ -1801,6 +1801,11 @@ body.theme-flag .country-hero-flag-bg {
     background: rgba(255, 255, 255, 0.1);
 }
 
+/* No watchability score: the base rule's left border is the Skip colour */
+.calendar-compact-match.unrated {
+    border-left-color: var(--border-color);
+}
+
 .compact-matchup {
     display: flex;
     align-items: center;
@@ -2304,7 +2309,6 @@ body.has-comp-picker .app-main {
     font-weight: 700;
     letter-spacing: 0.5px;
     text-align: center;
-    margin-top: -0.5rem;
 }
 
 .inspector-elo {

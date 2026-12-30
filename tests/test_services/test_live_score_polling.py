@@ -8,7 +8,6 @@ from backend.database import Competition, Fixture, Team, Tournament
 from backend.services.providers.football_api import FootballApiProvider, normalize_match as from_football_api
 from backend.services.providers.football_data import apply_matches_to_existing_fixtures, normalize_matches
 from backend.services.providers.highlightly import HighlightlyProvider, normalize_match as from_highlightly
-from backend.services.queries import _FIXTURES_CACHE, _RECOMMENDED_CACHE
 from backend.services.updater import update_live_scores
 from backend.services import queries, updater
 
@@ -219,8 +218,6 @@ def test_highlightly_second_half_updates_fd_fixture_and_patches_score_only(
         "total_fixtures": 2,
         "fixtures": [target, other],
     }), encoding="utf-8")
-    _FIXTURES_CACHE["stale"] = (0, {"old": True})
-    _RECOMMENDED_CACHE["stale"] = (0, [])
 
     calls = []
 
@@ -272,8 +269,6 @@ def test_highlightly_second_half_updates_fd_fixture_and_patches_score_only(
     assert by_id[fixture.id]["odds"] == {"home": 1.5, "draw": 3.2, "away": 4.1}
     assert by_id[fixture.id]["home_team"] == {"name": "Arsenal"}
     assert by_id[other["id"]] == other
-    assert _FIXTURES_CACHE == {}
-    assert _RECOMMENDED_CACHE == {}
 
 
 def test_live_finished_match_is_settled_by_the_next_daily_sync(
