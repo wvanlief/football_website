@@ -3,6 +3,7 @@ from unittest.mock import patch, MagicMock
 from backend.database import Team, Fixture, Competition, Tournament, TournamentTeam, FixtureOdds, EloHistory
 from backend.services.updater import update_results_and_odds
 from backend.services.format_adapters import CompetitionSyncAdapter
+from backend.services.providers.football_data import normalize_match
 
 def test_update_results_and_odds(db_session):
     # 1. Setup base competition and tournament
@@ -667,7 +668,7 @@ def test_global_football_data_sync_scopes_team_time_match_to_competition(
     monkeypatch.setattr(
         "backend.services.updater.FootballDataProvider.fetch_matches",
         lambda self, date_from, date_to: [
-            {
+            normalize_match({
                 "id": 8080,
                 "utcDate": kickoff.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "status": "IN_PLAY",
@@ -675,7 +676,7 @@ def test_global_football_data_sync_scopes_team_time_match_to_competition(
                 "awayTeam": {"shortName": "Chelsea"},
                 "score": {"fullTime": {"home": 1, "away": 0}},
                 "competition": {"code": "PL", "name": "Premier League"},
-            }
+            })
         ],
     )
 

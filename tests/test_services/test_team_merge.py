@@ -5,7 +5,7 @@ Champions League matches were stored twice and the table listed 45 clubs.
 Every test here runs on SQLite, and on Postgres when TEST_POSTGRES_URL is set.
 """
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy.orm import sessionmaker
@@ -29,11 +29,13 @@ from backend.database import (
 from backend.services.ingestion import team_merge_review
 from backend.services.ingestion.engine import _merge_aliases
 from backend.services.ingestion.fixture_upserter import FixtureUpserter
+from backend.services.ingestion.normalized_match import Club
 from backend.services.ingestion.normalizer import TEAM_NAME_ALIASES
 from backend.services.ingestion.team_merge import CLUB_ALIASES, merge_club_aliases
 from backend.services.ingestion.team_merge_review import load_review, merge_duplicate_teams
 from backend.services.ingestion.team_resolver import TeamResolver
 from tests import factories
+from tests.factories import reported_match
 
 DAY = datetime(2026, 9, 16, 19, 0)
 
@@ -440,10 +442,10 @@ def test_syncing_a_merged_name_again_creates_nothing(db, ucl, merge):
     merge(CITY)
     counts = db.query(Team).count(), db.query(Fixture).count(), db.query(TournamentTeam).count()
     for provider, external_id in (("football_data", "id of Man City"), ("a new provider", "77")):
-        FixtureUpserter().upsert_fixtures(db, ucl, [{
-            "provider_name": provider, "api_id": "tsdb_1", "date_utc": DAY, "stage": "League Phase",
-            "home_team_name": "Man City", "home_team_external_id": external_id, "away_team_name": "Napoli",
-        }])
+        FixtureUpserter().upsert_fixtures(db, ucl, [reported_match(
+            "tsdb_1", Club("Man City", external_id), "Napoli", DAY.replace(tzinfo=timezone.utc),
+            provider=provider, stage="League Phase",
+        )])
     assert (db.query(Team).count(), db.query(Fixture).count(), db.query(TournamentTeam).count()) == counts
 
 
@@ -499,8 +501,6 @@ def test_unknown_status_is_rejected(tmp_path):
 
 @pytest.fixture
 def cli_db(db_session, monkeypatch, tmp_path):
-    monkeypatch.setattr(cli, "SessionLocal", lambda: db_session)
-    monkeypatch.setattr(db_session, "close", lambda: None)
     path = tmp_path / "review.json"
     path.write_text(json.dumps({"corrections": [], "pairs": [
         {"keep": CITY[0], "merge": CITY[1], "team_type": "Club", "status": "approved"}]}))
@@ -526,7 +526,7 @@ def test_command_fails_when_a_pair_is_refused(cli_db):
 
 def test_recalculate_rebuilds_tables_streaks_and_upcoming_scores(cli_db, monkeypatch):
     built = []
-    monkeypatch.setattr(cli, "build_fixtures_feed_cache", built.append)
+    monkeypatch.setattr(cli, "build_fixtures_feed_cache", lambda db: built.append(db.get_bind()))
     league = factories.tournament(cli_db, factories.league(cli_db))
     home, away = club(cli_db, "Arsenal", league), club(cli_db, "Chelsea", league)
     played = match(cli_db, league, home, away, score=(1, 0), stage="Regular Season", watchability_score=12.5)
@@ -537,4 +537,4 @@ def test_recalculate_rebuilds_tables_streaks_and_upcoming_scores(cli_db, monkeyp
     assert cli_db.query(TournamentTeam).filter_by(team_id=home.id).one().points == 3
     assert (home.win_streak, away.win_streak, away.loss_streak) == (1, 0, 1)
     assert played.watchability_score == 12.5 and ahead.watchability_score > 0
-    assert built == [cli_db]
+    assert built == [cli_db.get_bind()]

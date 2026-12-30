@@ -175,13 +175,13 @@ def load_precalculated_feed_cache() -> dict | None:
 
 if __name__ == "__main__":
     import argparse
-    from backend.database import SessionLocal
+    from backend.database import open_session
     
     parser = argparse.ArgumentParser(description="Pre-Calculated Feed Generator")
     parser.add_argument("--force-enrichment", action="store_true", help="Force heavy enrichment calculation")
     args = parser.parse_args()
 
-    db = SessionLocal()
+    db = open_session()
     try:
         build_fixtures_feed_cache(db, force_enrichment=args.force_enrichment)
     finally:

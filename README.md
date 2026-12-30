@@ -107,9 +107,8 @@ python -m backend.ingestor fetch-teams --league=39 --season=2026
 # 2. Apply verified ELO ratings
 python -m backend.ingestor apply-elo-matches --file=backend/data/elo_name_review.json
 
-# 3. Seed Premier League fixture schedules (2025/26 and 2026/27)
-python -m backend.ingestor seed-competition --league=39 --season=2025 --comp-name="Premier League" --comp-type="League" --format-engine="league"
-python -m backend.ingestor seed-competition --league=39 --season=2026 --comp-name="Premier League" --comp-type="League" --format-engine="league"
+# 3. Seed the Premier League season of the catalog (2026/27)
+python -m backend.cli seed-one --league=39
 ```
 
 ### 3. Seeding Remote Database (e.g. Railway PostgreSQL)
@@ -124,6 +123,6 @@ railway run python -m alembic upgrade head
 
 # 2. Run ingestion seeds directly on Railway
 railway run python -m backend.ingestor fetch-teams --league=39 --season=2026
-railway run python -m backend.ingestor seed-competition --league=39 --season=2026 --comp-name="Premier League" --comp-type="League" --format-engine="league"
+railway run python -m backend.cli seed-one --league=39
 ```
 

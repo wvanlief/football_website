@@ -5,6 +5,7 @@ Covers L11 (a rating change re-scored every fixture in the database), L17
 knockout fixtures got made-up odds and no score, from one query per fixture).
 """
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -21,7 +22,7 @@ from backend.services.ingestion.fixture_upserter import FixtureUpserter
 from backend.services.knockout import propagate_knockout_fixtures
 from backend.services.lifecycle import finish_fixture
 from backend.services.odds import calculate_default_odds
-from tests.factories import cup, fixture, league, membership, team, tournament
+from tests.factories import cup, fixture, league, reported_match, team, tournament
 
 NOW = datetime.now(timezone.utc).replace(microsecond=0)
 STORED = 11.0  # A score no calculation gives, so an untouched row is recognisable.
@@ -31,6 +32,7 @@ TIE = "Round of 16"
 def _club(db, name, elo=1700):
     row = team(db, name, elo=elo)
     row.team_type = "Club"
+    row.country_code = None  # The factory's placeholder country would keep it out of a national cup.
     row.form_score = 60.0
     db.flush()
     return row
@@ -196,25 +198,21 @@ def test_failed_daily_rating_sync_keeps_no_rating_without_its_scores(db_session,
 # L17: a seed or an overlay leaves settled matches alone.
 
 class _Provider:
-    """Stands in for TheSportsDB and returns ready payloads."""
+    """Stands in for TheSportsDB and returns ready matches."""
 
-    def __init__(self, payloads):
-        self.payloads = payloads
+    def __init__(self, matches):
+        self.matches = matches
 
     def fetch_fixtures(self, *args, **kwargs):
-        return self.payloads
-
-    def normalize_fixture_payload(self, db, item, *args, **kwargs):
-        return dict(item)
+        return self.matches
 
 
-def _payload(home, away, api_id, days, **kwargs):
-    return {"home_team": home, "away_team": away, "api_id": api_id, "stage": "Regular Season",
-            "date_utc": (NOW + timedelta(days=days)).replace(tzinfo=None), **kwargs}
+def _reported(home, away, api_id, days, *, stage="Regular Season", **fields):
+    return reported_match(api_id, home, away, NOW + timedelta(days=days), stage=stage, **fields)
 
 
-def _overlay(db, season, payloads):
-    IngestionEngine(tsdb_provider=_Provider(payloads)).overlay_from_thesportsdb(
+def _overlay(db, season, matches):
+    IngestionEngine(tsdb_provider=_Provider(matches)).overlay_from_thesportsdb(
         db, season, season.competition, 2026
     )
     db.commit()
@@ -225,21 +223,21 @@ def test_overlay_rescores_upcoming_but_not_settled_matches(db_session):
     db = db_session
     season = tournament(db, league(db, home_advantage_elo=100))
     a, b, c = _club(db, "A", 1800), _club(db, "B"), _club(db, "C")
-    payloads = [
-        _payload(a, b, "won", -7, status="Finished", home_score=2, away_score=0),
-        _payload(b, a, "drawn", -6, status="Finished", home_score=1, away_score=1),
-        _payload(b, c, "corrected", -5, status="Finished", home_score=1, away_score=0),
-        _payload(c, a, "next", 5),
+    matches = [
+        _reported(a, b, "won", -7, status="Finished", home_score=2, away_score=0),
+        _reported(b, a, "drawn", -6, status="Finished", home_score=1, away_score=1),
+        _reported(b, c, "corrected", -5, status="Finished", home_score=1, away_score=0),
+        _reported(c, a, "next", 5),
     ]
-    _overlay(db, season, payloads)
+    _overlay(db, season, matches)
     rows = {row.api_id: row for row in db.query(Fixture)}
     assert all(row.watchability_score > 0 for row in rows.values())
     for row in rows.values():
         row.watchability_score = STORED
     db.commit()
 
-    payloads[2]["away_score"] = 3
-    _overlay(db, season, payloads)
+    matches[2] = replace(matches[2], away_score=3)
+    _overlay(db, season, matches)
 
     changed = {api_id for api_id, row in rows.items() if row.watchability_score != STORED}
     assert changed == {"corrected", "next"}
@@ -252,8 +250,8 @@ def test_first_overlay_scores_finished_matches_with_the_whole_batch_and_their_od
     a, b, c, d = (_club(db, name, elo) for name, elo in (("A", 1900), ("B", 1600), ("C", 1700), ("D", 1700)))
 
     _overlay(db, season, [
-        _payload(a, b, "1", -7, status="Finished", home_score=2, away_score=0),
-        _payload(c, d, "2", -7, status="Finished", home_score=1, away_score=0),
+        _reported(a, b, "1", -7, status="Finished", home_score=2, away_score=0),
+        _reported(c, d, "2", -7, status="Finished", home_score=1, away_score=0),
     ])
 
     first = db.query(Fixture).filter_by(api_id="1").one()
@@ -447,13 +445,15 @@ def test_upserter_prices_a_fixture_only_once_both_teams_are_known(db_session):
     db = db_session
     season = tournament(db, cup(db, home_advantage_elo=0))
     a, b = _club(db, "A", 1800), _club(db, "B", 1600)
-    payload = _payload(a, None, "77", 9, stage="Final", away_team_placeholder="Winner SF")
+    undrawn = _reported(a, "Winner SF", "77", 9, stage="Final")
 
-    row, _ = FixtureUpserter().upsert_fixture(db, season, payload)
+    row, _ = FixtureUpserter().upsert_fixture(db, season, undrawn)
     assert row.away_team is None
     assert _prices(db, row) == []
 
-    again, created = FixtureUpserter().upsert_fixture(db, season, {**payload, "away_team": b})
+    again, created = FixtureUpserter().upsert_fixture(
+        db, season, _reported(a, b, "77", 9, stage="Final")
+    )
     assert (again.id, created) == (row.id, False)
     assert _prices(db, row) == [calculate_default_odds(1800, 1600, neutral_venue=False, home_advantage=0)]
 

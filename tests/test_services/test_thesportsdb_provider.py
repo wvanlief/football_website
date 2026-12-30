@@ -4,17 +4,14 @@ from datetime import datetime, timezone
 
 import pytest
 
-from backend.crud.mapping import get_external_id_for_competition, get_team_by_external_id
-from backend.database import Competition
 from backend.services.rate_limiter import rate_limiter
 from backend.services.providers.thesportsdb import (
     CALENDAR_YEAR_COMPETITIONS,
     LEAGUE_ID_MAP,
     SEARCH_RESOLVED_COMPETITIONS,
     TheSportsDBProvider,
-    parse_event_datetime,
+    normalize_match,
     parse_event_status,
-    parse_score,
     season_string,
 )
 
@@ -124,34 +121,24 @@ def test_season_string_split_vs_calendar():
         (None, None, "Scheduled"),
         ("", None, "Scheduled"),
         ("UNKNOWN", None, "Scheduled"),
-        ("FT", "yes", "Postponed"),
+        ("Not Started", "yes", "Postponed"),
+        ("FT", "yes", "Finished"),  # The flag stays on when the match is played later.
         ("Postponed", None, "Postponed"),
-        ("Cancelled", None, "Postponed"),
+        ("Cancelled", None, "Cancelled"),
     ],
 )
 def test_parse_event_status(raw, postponed, expected):
     assert parse_event_status(raw, postponed) == expected
 
 
-def test_parse_event_datetime_from_timestamp():
-    dt = parse_event_datetime({"strTimestamp": "2026-09-17T19:00:00", "dateEvent": "2026-09-17"})
-    assert dt == datetime(2026, 9, 17, 19, 0, tzinfo=timezone.utc)
-
-
-def test_parse_event_datetime_from_date_and_time():
-    dt = parse_event_datetime({"dateEvent": "2026-09-17", "strTime": "19:00:00"})
-    assert dt == datetime(2026, 9, 17, 19, 0, tzinfo=timezone.utc)
-
-
-def test_parse_event_datetime_missing_date_returns_none():
-    assert parse_event_datetime({}) is None
-
-
-def test_parse_score():
-    assert parse_score("2") == 2
-    assert parse_score(3) == 3
-    assert parse_score("") is None
-    assert parse_score(None) is None
+@pytest.mark.parametrize("dates,kickoff,time_known", [
+    ({"strTimestamp": "2026-09-17T19:00:00", "dateEvent": "2026-09-17"}, datetime(2026, 9, 17, 19), True),
+    ({"strTimestamp": None, "dateEvent": "2026-09-17", "strTime": "19:00:00"}, datetime(2026, 9, 17, 19), True),
+    ({"strTimestamp": None, "dateEvent": "2026-09-17", "strTime": None}, datetime(2026, 9, 17, 12), False),
+])
+def test_kickoff_from_timestamp_or_date_and_time(dates, kickoff, time_known):
+    match = normalize_match({**TSDB_UEL_EVENT, **dates}, "UEFA Europa League")
+    assert (match.kickoff, match.time_known) == (kickoff.replace(tzinfo=timezone.utc), time_known)
 
 
 @patch("backend.services.providers.thesportsdb.fetch_json_with_retry")
@@ -161,7 +148,7 @@ def test_fetch_fixtures_mocked(mock_fetch):
     fixtures = provider.fetch_fixtures("UEFA Europa League", 2026)
 
     assert len(fixtures) == 1
-    assert fixtures[0]["idEvent"] == "2272310"
+    assert fixtures[0].api_id == "tsdb_2272310"
     urls = [call.args[0] for call in mock_fetch.call_args_list]
     assert any("search_all_leagues.php" in url for url in urls)
     season_url = next(url for url in urls if "eventsseason.php" in url)
@@ -181,7 +168,7 @@ def test_fetch_fixtures_drops_cross_league_events(mock_fetch):
     fixtures = provider.fetch_fixtures("UEFA Europa League", 2026)
 
     assert len(fixtures) == 1
-    assert fixtures[0]["idLeague"] == "4481"
+    assert fixtures[0].league.id == "4481"
 
 
 @patch("backend.services.providers.thesportsdb.fetch_json_with_retry")
@@ -216,22 +203,16 @@ def test_empty_search_skips_season_events(mock_fetch):
 
 
 @patch("backend.services.providers.thesportsdb.fetch_json_with_retry")
-def test_search_persists_league_id_on_competition_mapping(mock_fetch, db_session):
+def test_found_league_id_is_offered_and_a_given_one_is_not_searched(mock_fetch):
     mock_fetch.side_effect = _tsdb_http(events=[TSDB_UEL_EVENT])
-    comp = Competition(name="UEFA Europa League", type="Cup", format_engine="league_phase_knockout")
-    db_session.add(comp)
-    db_session.flush()
-
     provider = TheSportsDBProvider(api_key="test-key")
-    fixtures = provider.fetch_fixtures("UEFA Europa League", 2026, db=db_session, competition=comp)
-
-    assert len(fixtures) == 1
-    assert get_external_id_for_competition(db_session, comp.id, "thesportsdb") == "4481"
+    assert len(provider.fetch_fixtures("UEFA Europa League", 2026)) == 1
+    assert provider.found_league_id == "4481"
 
     mock_fetch.reset_mock()
     mock_fetch.side_effect = _tsdb_http(events=[TSDB_UEL_EVENT], search={"countries": []})
-    again = provider.fetch_fixtures("UEFA Europa League", 2026, db=db_session, competition=comp)
-    assert len(again) == 1
+    assert len(provider.fetch_fixtures("UEFA Europa League", 2026, "4481")) == 1
+    assert provider.found_league_id is None
     urls = [call.args[0] for call in mock_fetch.call_args_list]
     assert not any("search_all_leagues.php" in url for url in urls)
     assert any("eventsseason.php" in url and "id=4481" in url for url in urls)
@@ -272,56 +253,20 @@ def test_search_skips_non_soccer_and_prefers_exact_name(mock_fetch):
     assert "id=1111" not in season_url
 
 
-def test_normalize_fixture_payload(db_session):
-    provider = TheSportsDBProvider()
-    norm = provider.normalize_fixture_payload(
-        db_session, TSDB_UEL_EVENT, tournament_id=10, competition_type="Cup"
-    )
-
-    assert norm is not None
-    assert norm["api_id"] == "tsdb_2272310"
-    assert norm["provider_name"] == "thesportsdb"
-    assert norm["status"] == "Finished"
-    assert norm["home_score"] == 2
-    assert norm["away_score"] == 1
-    assert norm["matchday_number"] == 1
-    assert norm["stage"] == "League Phase"
-    assert norm["home_team"].name == "Roma"
-    assert norm["away_team"].name == "Athletic Club"
-    assert norm["home_team"].logo_url == TSDB_UEL_EVENT["strHomeTeamBadge"]
-
-    mapped = get_team_by_external_id(db_session, "thesportsdb", "133739")
-    assert mapped is not None
-    assert mapped.id == norm["home_team"].id
+def test_normalize_match():
+    match = normalize_match(TSDB_UEL_EVENT, "UEFA Europa League")
+    assert match.api_id == "tsdb_2272310"
+    assert match.provider == "thesportsdb"
+    assert (match.status, match.home_score, match.away_score) == ("Finished", 2, 1)
+    assert (match.stage, match.matchday) == ("League Phase", 1)
+    assert (match.home.name, match.home.external_id) == ("Roma", "133739")
+    assert match.away.name == "Athletic Club"
+    assert match.home.crest_url == TSDB_UEL_EVENT["strHomeTeamBadge"]
 
 
-def test_finished_event_with_partial_score_remains_ingestible(db_session):
-    provider = TheSportsDBProvider()
-    item = dict(TSDB_UEL_EVENT)
-    item["intAwayScore"] = None
-
-    norm = provider.normalize_fixture_payload(
-        db_session, item, tournament_id=10, competition_type="Cup"
-    )
-
-    assert norm["status"] == "Live"
-    assert norm["home_score"] == 2
-    assert norm["away_score"] is None
-
-
-def test_normalize_qualifying_round_has_no_matchday(db_session):
-    provider = TheSportsDBProvider()
-    item = dict(TSDB_UEL_EVENT)
-    item["intRound"] = "400"
-    norm = provider.normalize_fixture_payload(db_session, item, tournament_id=10)
-    assert norm["stage"] == "Qualifying"
-    assert norm["matchday_number"] is None
-
-
-def test_normalize_missing_date_returns_none(db_session):
-    provider = TheSportsDBProvider()
-    item = {"idEvent": "1", "strHomeTeam": "A", "strAwayTeam": "B"}
-    assert provider.normalize_fixture_payload(db_session, item, tournament_id=1) is None
+def test_missing_date_is_refused_and_logged(capsys):
+    assert normalize_match({"idEvent": "1", "strHomeTeam": "A", "strAwayTeam": "B"}, "FA Cup") is None
+    assert "thesportsdb: match 1 refused" in capsys.readouterr().out
 
 
 @patch("backend.services.providers.thesportsdb.fetch_json_with_retry")

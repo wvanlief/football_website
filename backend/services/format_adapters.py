@@ -5,6 +5,7 @@ from sqlalchemy import or_
 
 from backend.database import Team, Fixture, Tournament, Competition
 from backend.services.ingestion import NameNormalizer
+from backend.services.ingestion.fixture_identity import is_stamped
 from backend.services.odds import add_model_odds
 from backend.services.lifecycle import finish_fixture
 from backend.services.providers.football_data import (
@@ -12,6 +13,7 @@ from backend.services.providers.football_data import (
     FootballDataProvider,
     apply_matches_to_existing_fixtures,
     get_football_data_org_key,
+    normalize_matches,
 )
 import backend.services.elo as elo_service
 
@@ -28,7 +30,7 @@ STAGE_MAPPING = {
     "quarter": "Quarter-final",
     "semi": "Semi-final",
     "sf": "Semi-final",
-    "third": "Third-place play-off",
+    "third": "3rd Place",
     "final": "Final"
 }
 
@@ -205,7 +207,7 @@ class CompetitionSyncAdapter(BaseFormatAdapter):
                         use_cache=False,
                         provider="football_data_org",
                     )
-                    matches = fd_res.get("matches", []) if isinstance(fd_res, dict) else []
+                    matches = normalize_matches(fd_res.get("matches")) if isinstance(fd_res, dict) else []
                 else:
                     matches = FootballDataProvider().fetch_fixtures(
                         comp.name,
@@ -451,7 +453,7 @@ class CompetitionSyncAdapter(BaseFormatAdapter):
                     )
                 if not matching_fixture:
                     continue
-                if not matching_fixture.api_id:
+                if not is_stamped(matching_fixture.api_id):
                     matching_fixture.api_id = api_match_id
                 if is_finished:
                     finish_fixture(matching_fixture, feed_h_score, feed_a_score, db, update_standings=False)
@@ -478,7 +480,7 @@ class CompetitionSyncAdapter(BaseFormatAdapter):
                         use_cache=False,
                         provider="football_data_org",
                     )
-                    matches = res.get("matches", []) if isinstance(res, dict) else []
+                    matches = normalize_matches(res.get("matches")) if isinstance(res, dict) else []
                 else:
                     matches = FootballDataProvider().fetch_matches(yesterday, today)
                 if matches:

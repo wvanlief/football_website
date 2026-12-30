@@ -4,31 +4,15 @@ Callers pass only the clubs of that tournament. Within 20 or so clubs a short
 or partial name is safe to compare; against every team in the database "AZ" is
 also found inside "Brazil".
 """
-import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, List, Optional, Tuple
 
 from backend.database import Fixture, Team
-from backend.services.ingestion.normalizer import NameNormalizer
+from backend.services.ingestion.normalizer import NameNormalizer, fold_name
 
 KICKOFF_WINDOW = timedelta(hours=12)
 # A round is often stored on one placeholder day and then played across several.
 MOVED_WITHIN = timedelta(days=4)
-
-# Former or alternative names, as folded by ``fold_name``.
-_SAME_CLUB = {"waasland beveren": "sk beveren", "lommel sk": "lommel united"}
-
-# Letters that Unicode decomposition does not split into a base letter and an accent.
-_LETTERS = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe"})
-
-
-def fold_name(name: str) -> str:
-    """Lowercase words without accents or punctuation."""
-    text = unicodedata.normalize("NFKD", name.lower().translate(_LETTERS))
-    text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    words = "".join(ch if ch.isalnum() else " " for ch in text).split()
-    text = " ".join("st" if word == "saint" else word for word in words)
-    return _SAME_CLUB.get(text, text)
 
 
 def _as_utc(value: datetime) -> datetime:

@@ -5,10 +5,13 @@ from backend.services.providers.football_data import (
     FootballDataProvider,
     extract_match_scores,
     find_fixture_for_match,
+    normalize_match,
+    normalize_matches,
 )
 from backend.crud.mapping import get_team_by_external_id
 from backend.database import Competition, Fixture, Team, Tournament
 from backend.services.ingestion import NameNormalizer
+from backend.services.ingestion.normalized_match import Club
 
 def test_competition_code_mapping():
     provider = FootballDataProvider()
@@ -41,11 +44,13 @@ def test_get_football_data_org_key_reads_aliases(monkeypatch):
 
 @patch("backend.services.providers.football_data.fetch_json_with_retry")
 def test_fetch_matches_date_range(mock_fetch):
-    mock_fetch.return_value = {"matches": [{"id": 1}, {"id": 2}]}
+    mock_fetch.return_value = {
+        "matches": [{"id": 1, "utcDate": "2026-09-09T19:00:00Z"}, {"id": 2, "utcDate": "2026-09-10T19:00:00Z"}]
+    }
     provider = FootballDataProvider(api_key="test_key")
     matches = provider.fetch_matches("2026-09-09", "2026-09-10")
 
-    assert len(matches) == 2
+    assert [match.api_id for match in matches] == ["fd_1", "fd_2"]
     url = mock_fetch.call_args[0][0]
     assert url.startswith("https://api.football-data.org/v4/matches?")
     assert "dateFrom=2026-09-09" in url
@@ -72,7 +77,7 @@ def test_fetch_fixtures(mock_fetch):
     fixtures = provider.fetch_fixtures("Premier League", 2026)
 
     assert len(fixtures) == 1
-    assert fixtures[0]["id"] == 1001
+    assert fixtures[0].api_id == "fd_1001"
     mock_fetch.assert_called_once()
     assert mock_fetch.call_args.kwargs["use_cache"] is True
 
@@ -149,7 +154,7 @@ def test_raw_api_id_lookup_is_restricted_by_competition(db_session):
     db_session.add_all([foreign, expected])
     db_session.commit()
 
-    match = {"id": 4242, "competition": {"code": "PL"}}
+    match = normalize_match({"id": 4242, "utcDate": "2026-09-09T19:00:00Z", "competition": {"code": "PL"}})
     found = find_fixture_for_match(
         db_session,
         match,
@@ -187,7 +192,7 @@ def test_find_fixture_matches_atletico_de_madrid_alias(db_session):
 
     updated, finished = apply_matches_to_existing_fixtures(
         db_session,
-        [
+        normalize_matches([
             {
                 "id": 575340,
                 "utcDate": "2026-09-09T19:00:00Z",
@@ -200,7 +205,7 @@ def test_find_fixture_matches_atletico_de_madrid_alias(db_session):
                 "score": {"fullTime": {"home": 2, "away": 1}},
                 "competition": {"code": "CL", "name": "UEFA Champions League"},
             }
-        ],
+        ]),
         tournament_id=tourney.id,
     )
 
@@ -239,7 +244,7 @@ def test_apply_matches_writes_shifted_kickoff(db_session):
 
     updated, finished = apply_matches_to_existing_fixtures(
         db_session,
-        [
+        normalize_matches([
             {
                 "id": 140001,
                 "utcDate": "2026-09-12T19:00:00Z",
@@ -249,7 +254,7 @@ def test_apply_matches_writes_shifted_kickoff(db_session):
                 "score": {"fullTime": {"home": None, "away": None}},
                 "competition": {"code": "PD", "name": "La Liga"},
             }
-        ],
+        ]),
         tournament_id=tourney.id,
     )
 
@@ -291,7 +296,7 @@ def test_apply_matches_writes_shifted_kickoff_on_unique_unstamped_row(db_session
 
     updated, finished = apply_matches_to_existing_fixtures(
         db_session,
-        [
+        normalize_matches([
             {
                 "id": 140099,
                 "utcDate": "2026-09-12T19:00:00Z",
@@ -301,7 +306,7 @@ def test_apply_matches_writes_shifted_kickoff_on_unique_unstamped_row(db_session
                 "score": {"fullTime": {"home": None, "away": None}},
                 "competition": {"code": "PD", "name": "La Liga"},
             }
-        ],
+        ]),
         tournament_id=tourney.id,
     )
 
@@ -318,16 +323,16 @@ def test_apply_matches_writes_shifted_kickoff_on_unique_unstamped_row(db_session
 
 
 def test_find_team_prefers_full_name_over_short_slovan(db_session):
-    from backend.services.providers.football_data import _find_team_for_sync
+    from backend.services.providers.football_data import _match_team_for_sync
 
     bratislava = Team(name="Slovan Bratislava")
     liberec = Team(name="Slovan Liberec")
     db_session.add_all([bratislava, liberec])
     db_session.commit()
 
-    found = _find_team_for_sync(
+    found, _certain = _match_team_for_sync(
         db_session,
-        {"name": "ŠK Slovan Bratislava", "shortName": "Slovan"},
+        Club("ŠK Slovan Bratislava", alternate_names=("Slovan",)),
         [liberec, bratislava],
         NameNormalizer(),
     )
@@ -354,7 +359,7 @@ def test_raw_api_id_from_other_competition_is_rejected(db_session):
 
     found = find_fixture_for_match(
         db_session,
-        {"id": 4242, "competition": {"code": "PL"}},
+        normalize_match({"id": 4242, "utcDate": "2026-09-09T19:00:00Z", "competition": {"code": "PL"}}),
         [],
         NameNormalizer(),
     )
@@ -386,9 +391,8 @@ def test_resolve_team_and_mapping(db_session):
     team_again = provider.resolve_team(db_session, raw_home, team_type="Club")
     assert team_again.id == team.id
 
-def test_normalize_fixture_payload(db_session):
-    provider = FootballDataProvider()
-    item = {
+def test_normalize_match():
+    match = normalize_match({
         "id": 1001,
         "utcDate": "2026-08-22T14:00:00Z",
         "status": "FINISHED",
@@ -399,17 +403,13 @@ def test_normalize_fixture_payload(db_session):
         "score": {
             "fullTime": {"home": 2, "away": 1}
         }
-    }
-
-    norm = provider.normalize_fixture_payload(db_session, item, tournament_id=10, competition_type="League")
-    assert norm is not None
-    assert norm["api_id"] == "fd_1001"
-    assert norm["provider"] == "football_data"
-    assert norm["status"] == "Finished"
-    assert norm["home_score"] == 2
-    assert norm["away_score"] == 1
-    assert norm["home_team"].name == "Arsenal"
-    assert norm["away_team"].name == "Manchester United"
+    })
+    assert match.api_id == "fd_1001"
+    assert match.provider == "football_data"
+    assert (match.status, match.home_score, match.away_score) == ("Finished", 2, 1)
+    assert (match.stage, match.matchday) == ("Regular Season", 1)
+    assert match.home == Club("Arsenal FC", 57, ("Arsenal",))
+    assert match.away == Club("Manchester United FC", 66, ("Man United",))
 
 
 def _pairing_lookup_case(db_session, api_id=None):
@@ -444,9 +444,9 @@ def test_other_competition_does_not_disqualify_shifted_unique_pairing(db_session
     )
     db_session.add(foreign)
     db_session.flush()
-    assert find_fixture_for_match(db_session, match, teams, NameNormalizer()) is expected
+    assert find_fixture_for_match(db_session, normalize_match(match), teams, NameNormalizer()) is expected
     match['competition']['code'] = 'PD'
-    assert find_fixture_for_match(db_session, match, teams, NameNormalizer()) is None
+    assert find_fixture_for_match(db_session, normalize_match(match), teams, NameNormalizer()) is None
 
 
 def test_unique_pairing_updates_when_provider_id_changes(db_session):
@@ -460,14 +460,14 @@ def test_unique_pairing_updates_when_provider_id_changes(db_session):
         for kickoff in ('2026-08-01T19:00:00Z', '2026-09-01T19:00:00Z'):
             match['utcDate'] = kickoff
             assert find_fixture_for_match(
-                db_session, match, teams, NameNormalizer(), tournament_id=fixture.tournament_id,
+                db_session, normalize_match(match), teams, NameNormalizer(), tournament_id=fixture.tournament_id,
             ) is fixture
 
     fixture.api_id = 'fd_12345'
     fixture.date_utc = datetime(2026, 8, 1, 19, tzinfo=timezone.utc)
     db_session.commit()
     updated, finished = apply_matches_to_existing_fixtures(
-        db_session, [match], tournament_id=fixture.tournament_id,
+        db_session, [normalize_match(match)], tournament_id=fixture.tournament_id,
     )
     assert (updated, finished) == (1, 0)
     db_session.flush()
@@ -489,7 +489,7 @@ def test_multiple_compatible_pairings_still_use_kickoff_window(db_session):
     )
     db_session.add(current)
     db_session.flush()
-    assert find_fixture_for_match(db_session, match, teams, NameNormalizer()) is current
+    assert find_fixture_for_match(db_session, normalize_match(match), teams, NameNormalizer()) is current
 
 
 @patch("backend.services.providers.football_data.fetch_json_with_retry")

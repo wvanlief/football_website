@@ -15,9 +15,10 @@ from backend.crud import fixture as crud_fixture
 from backend.database import DEFAULT_ODDS, Base, Fixture, FixtureDependency, FixtureOdds
 from backend.services import feed_builder, queries
 from backend.services.ingestion import fixture_upserter
+from backend.services.ingestion.fixture_identity import as_utc
 from backend.services.ingestion.fixture_upserter import FixtureUpserter
 from backend.services.knockout import propagate_knockout_fixtures
-from tests.factories import FROZEN_NOW, cup, fixture, league, membership, team, tournament
+from tests.factories import FROZEN_NOW, cup, fixture, league, membership, reported_match, team, tournament
 
 MIDNIGHT = datetime(2026, 6, 15)  # Naive UTC, like recorded_at.
 TICK = timedelta(microseconds=1)
@@ -115,13 +116,12 @@ def test_any_row_of_the_utc_day_prevents_a_second_one(any_db, clock, recorded_at
 
 def test_upserts_around_midnight_record_one_row_per_day(any_db, clock):
     season, row = _match(any_db)
-    payload = {"api_id": "1", "home_team": row.home_team, "away_team": row.away_team,
-               "date_utc": row.date_utc, "stage": row.stage, "status": "Scheduled"}
+    match = reported_match("1", row.home_team, row.away_team, as_utc(row.date_utc), stage=row.stage)
     upserter = FixtureUpserter()
 
     for moment in (MIDNIGHT - 2 * TICK, MIDNIGHT - TICK, MIDNIGHT, MIDNIGHT + TICK):
         clock(moment)
-        upserter.upsert_fixture(any_db, season, payload)  # No commit in between.
+        upserter.upsert_fixture(any_db, season, match)  # No commit in between.
 
     assert _recorded(any_db, row) == [MIDNIGHT - 2 * TICK, MIDNIGHT]
 

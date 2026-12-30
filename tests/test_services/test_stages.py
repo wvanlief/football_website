@@ -5,9 +5,8 @@ import pytest
 
 from backend import stages
 from backend.services import format_adapters, seeder
-from backend.services.ingestion.fixture_identity import ROUND_ROBIN_STAGES
+from backend.services.ingestion.normalized_match import _NAMED_STAGES, is_stage, read_round
 from backend.services.providers import football_data
-from backend.services.providers.football_api import _stage_and_matchday
 from backend.stages import STAGES, UNKNOWN_STAGE, canonical_stage
 
 # Every distinct value of fixtures.stage in the local replica of 13 August 2026.
@@ -36,8 +35,7 @@ REPLICA_STAGES = {
     "3rd Place Final": stages.THIRD_PLACE,
 }
 
-# Football-Data.org stages that STAGE_MAP does not translate are stored as they
-# arrive, and so are the round names of the API-Football results sync.
+# Rows stored before every provider translated its rounds can still hold these.
 PASSED_THROUGH = {
     "THIRD_PLACE": stages.THIRD_PLACE,
     "LAST_32": stages.ROUND_OF_32,
@@ -65,16 +63,30 @@ def test_stored_spelling_maps_to_its_stage(stored, expected):
 def test_every_stage_the_code_writes_is_known():
     written = {
         *football_data.STAGE_MAP.values(),
-        *football_data.STAGE_MAP.keys(),
         *format_adapters.STAGE_MAPPING.values(),
         *seeder._WC_STAGE_MAPPING.values(),
-        *ROUND_ROBIN_STAGES,
+        *_NAMED_STAGES,
         *(m["stage"] for m in seeder.get_fallback_matches() if m.get("stage")),
-        *(_stage_and_matchday(r)[0] for r in ("League Stage - 1", "1st Qualifying Round", "Group A", "Final")),
-        "Qualifying",  # TheSportsDB
+        *(read_round(r).stage for r in ("League Stage - 1", "1st Qualifying Round", "Group A", "Final")),
     }
 
     assert {s for s in written if canonical_stage(s) is UNKNOWN_STAGE} == set()
+
+
+@pytest.mark.parametrize("label, expected", [
+    ("Knockout Round", stages.NUMBERED_ROUND),  # The provider does not name the round.
+    ("3rd Round", stages.NUMBERED_ROUND),
+    ("2nd Qualifying Round", stages.QUALIFYING),
+    ("Round of 512", stages.EARLY_ROUND),
+    ("Round of 256", stages.EARLY_ROUND),
+    ("Round of 128", stages.EARLY_ROUND),
+    ("Round of 64", stages.ROUND_OF_64),
+    ("Round of 32", stages.ROUND_OF_32),
+    ("Round of 16", stages.ROUND_OF_16),
+])
+def test_every_label_a_provider_may_report_has_a_score(label, expected):
+    assert is_stage(label)
+    assert canonical_stage(label) is expected
 
 
 def test_stages_are_listed_from_least_to_most_important():

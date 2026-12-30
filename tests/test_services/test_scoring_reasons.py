@@ -58,6 +58,13 @@ def test_knockout_reason_names_the_fixture_competition(db_session: Session):
     assert not any("World Cup" in r for r in reasons)
 
 
+def test_an_unnamed_cup_round_is_only_called_a_knockout_match(db_session: Session):
+    home, away = _teams(db_session, 1820, 1700)
+    fixture = _fixture(db_session, _cup(db_session, "DFB Pokal"), home, away, "Knockout Round")
+
+    assert "High stakes: DFB Pokal knockout match (winner takes all)." in score(fixture, db_session).reasons
+
+
 def test_group_stage_reason_names_the_fixture_competition(db_session: Session):
     """Original failure: every Group Stage clash was a "World Cup Group" clash."""
     comp = _cup(db_session, "Copa Libertadores", format_engine="group_knockout")

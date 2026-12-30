@@ -25,7 +25,7 @@ from backend.database import (
     Team,
     TournamentTeam,
 )
-from backend.services.ingestion.fixture_identity import ROUND_ROBIN_STAGES
+from backend.services.ingestion.fixture_identity import ROUND_ROBIN_STAGES, is_stamped
 from backend.services.ingestion.normalizer import TEAM_NAME_ALIASES, NameNormalizer
 from backend.services.ratings import is_rated, set_provider_rating
 from backend.services.elo import (
@@ -97,10 +97,6 @@ def utc_day(value: datetime):
     return (value.astimezone(timezone.utc) if value.tzinfo else value).date()
 
 
-def _is_stamped(fixture: Fixture) -> bool:
-    return bool((fixture.api_id or "").strip())
-
-
 def describe_fixture(fixture: Fixture) -> str:
     home = fixture.home_team.name if fixture.home_team else "?"
     away = fixture.away_team.name if fixture.away_team else "?"
@@ -130,7 +126,7 @@ def _check_same_result(rows: list[Fixture], same_club: dict[int, int]) -> None:
 
 
 def _best_copy_first(fixture: Fixture) -> tuple:
-    return {"Finished": 0, "Live": 1}.get(fixture.status, 2), not _is_stamped(fixture), fixture.id
+    return {"Finished": 0, "Live": 1}.get(fixture.status, 2), not is_stamped(fixture.api_id), fixture.id
 
 
 def _move_odds(db: Session, kept: Fixture, other: Fixture) -> None:
@@ -192,14 +188,14 @@ def _join_copies(db: Session, rows: list[Fixture]) -> str:
         for field in fields:
             if getattr(kept, field) is None:
                 setattr(kept, field, getattr(other, field))
-        # Some providers call every match "League Phase", so a named round is the better label.
+        # Some providers called every match "League Phase", so a named round is the better label.
         if kept.stage in ROUND_ROBIN_STAGES and other.stage not in ROUND_ROBIN_STAGES:
             kept.stage = other.stage
 
         _move_odds(db, kept, other)
         _move_player_stats(db, kept, other)
         _move_bracket_links(db, kept, other)
-        stamp = None if _is_stamped(kept) else other.api_id
+        stamp = None if is_stamped(kept.api_id) else other.api_id
         db.flush()
         db.expire(other)  # Or the delete would cascade to rows that have just moved.
         db.delete(other)
@@ -391,12 +387,12 @@ def apply_clubelo_to_canonical_clubs(
             source = f"ClubElo '{approved_name}' (approved name)"
         elif ratings:
             best, confidence = fuzzy_match_team(team.name, clubelo_names)
-            if confidence < 0.85:
+            if not best:
                 for alias, canonical in CLUB_ALIASES.items():
                     if canonical == team.name and alias in ratings:
                         best, confidence = alias, 1.0
                         break
-            if confidence >= 0.85 and best in ratings:
+            if best:
                 elo = ratings[best]
                 source = f"ClubElo '{best}' conf={confidence:.2f}"
 

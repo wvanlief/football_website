@@ -3,19 +3,23 @@ import re
 import json
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
+from functools import lru_cache
 from html.parser import HTMLParser
 from sqlalchemy.orm import Session
 from backend.database import ELO_BASIS_BASELINE, Team, EloHistory, Competition
 from backend.utils import fetch_url_with_retry
-from backend.services.ingestion.normalizer import NameNormalizer
+from backend.services.ingestion.normalizer import NameNormalizer, fold_name
 from backend.services.ratings import (
     current_rating, elo_to_form, is_rated, regional_baselines, set_provider_rating,
 )
 from backend.services.rescoring import rescore_upcoming
 
-# review_elo_matches approves a fuzzy match on its own only at or above this
-# confidence. An approved row below it needs a "reviewed_by" marker.
-AUTO_APPROVE_CONFIDENCE = 0.85
+# A fuzzy match is used only at or above this confidence. An approved row below
+# it needs a "reviewed_by" marker. Measured on elo_name_review.json and the stored
+# clubs: "SV Elversberg" is right at 0.870, "Barcelona SC" -> "Barcelona" wrong at 0.857.
+AUTO_APPROVE_CONFIDENCE = 0.86
+# review_elo_matches still shows a weaker guess to the reviewer. Below this, most are wrong.
+SUGGEST_CONFIDENCE = 0.6
 
 ELO_REVIEW_PATH = "backend/data/elo_name_review.json"
 CLUBELO_RANKING_URL = "https://clubelo.com/Ranking"
@@ -278,43 +282,45 @@ def fetch_clubelo_ratings(date_str: str = None) -> ClubEloRatings:
     )
     return ratings
 
-def fuzzy_match_team(team_name: str, clubelo_names: list[str]) -> tuple[str, float]:
-    """Fuzzy match team name against ClubElo name registry with fast exact-match short circuits."""
+@lru_cache(maxsize=8192)
+def _comparable(name: str) -> str:
+    return fold_name(NameNormalizer().normalize(name))
+
+
+def _token_sort_ratio(first: str, second: str) -> float:
+    """RapidFuzz's token_sort_ratio. Without it, difflib scores the same or lower, so it accepts no more."""
+    try:
+        from rapidfuzz import fuzz
+        return fuzz.token_sort_ratio(first, second) / 100.0
+    except ImportError:
+        import difflib
+        first, second = (" ".join(sorted(text.split())) for text in (first, second))
+        return difflib.SequenceMatcher(None, first, second, autojunk=False).ratio()
+
+
+def fuzzy_match_team(
+    team_name: str, clubelo_names: list[str], cutoff: float = AUTO_APPROVE_CONFIDENCE
+) -> tuple[str, float]:
+    """The ClubElo name closest to a team name, and its confidence.
+
+    Both sides are compared without accents, punctuation or known aliases.
+    Returns ("", 0.0) below ``cutoff`` and when two names are equally close.
+    """
     if not team_name or not clubelo_names:
         return "", 0.0
 
-    # 1. Fast exact & case-insensitive match
     t_lower = team_name.lower()
     for name in clubelo_names:
         if name.lower() == t_lower:
             return name, 1.0
 
-    # 2. Try RapidFuzz if installed (C-accelerated)
-    try:
-        from rapidfuzz import process, fuzz
-        match = process.extractOne(team_name, clubelo_names, scorer=fuzz.token_sort_ratio)
-        if match:
-            return match[0], match[1] / 100.0
-    except ImportError:
-        pass
-        
-    # 3. Fast substring check before difflib
-    for name in clubelo_names:
-        n_lower = name.lower()
-        if t_lower in n_lower or n_lower in t_lower:
-            return name, 0.90
-
-    # 4. Fallback to difflib SequenceMatcher
-    import difflib
-    best_name = None
-    best_score = 0.0
-    for name in clubelo_names:
-        score = difflib.SequenceMatcher(None, t_lower, name.lower()).ratio()
-        if score > best_score:
-            best_score = score
-            best_name = name
-            
-    return best_name or "", best_score
+    wanted = _comparable(team_name)
+    scores = {name: _token_sort_ratio(wanted, _comparable(name)) for name in clubelo_names}
+    best = max(scores.values())
+    closest = [name for name, confidence in scores.items() if confidence == best]
+    if best < cutoff or len(closest) > 1:
+        return "", 0.0
+    return closest[0], best
 
 def review_elo_matches(db: Session, output_path: str = ELO_REVIEW_PATH) -> bool:
     """Generates an ELO match review file comparing DB club teams with ClubElo database.
@@ -344,7 +350,14 @@ def review_elo_matches(db: Session, output_path: str = ELO_REVIEW_PATH) -> bool:
         except Exception as e:
             print(f"Warning: Could not parse existing review file {output_path}: {e}")
 
-    clubelo_names = list(clubelo_ratings.keys())
+    # A name that belongs to one club is not offered to another: "Juventus" is
+    # one letter away from Juventud, and "Atalanta" from Atlanta.
+    owner = {_comparable(team.name): team.name for team in teams}
+    owner.update({
+        _comparable(row["clubelo_name"]): name
+        for name, row in existing_map.items() if row.get("status") == "approved" and row.get("clubelo_name")
+    })
+    owned_by = {name: owner.get(_comparable(name)) for name in clubelo_ratings}
     review_list = []
     team_names = set()
 
@@ -360,7 +373,8 @@ def review_elo_matches(db: Session, output_path: str = ELO_REVIEW_PATH) -> bool:
                 row["elo"] = clubelo_ratings.get(row.get("clubelo_name"), row.get("elo"))
             review_list.append(row)
         else:
-            best_name, confidence = fuzzy_match_team(team.name, clubelo_names)
+            candidates = [name for name, club in owned_by.items() if club in (None, team.name)]
+            best_name, confidence = fuzzy_match_team(team.name, candidates, cutoff=SUGGEST_CONFIDENCE)
             elo_val = clubelo_ratings.get(best_name)
             status = "approved" if confidence >= AUTO_APPROVE_CONFIDENCE else "needs_review"
 

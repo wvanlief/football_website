@@ -26,8 +26,9 @@ Stores all team details (both club and national teams).
 * `team_type` (String, default: `"National"`): Differentiates between club and national teams. Allowed values: `"Club"`, `"National"`.
 * `elo_source` (String, default: `"eloratings"`): Source registry for ELO sync. Allowed values: `"clubelo"`, `"eloratings"`, `"manual"`.
 * `elo_basis` (String, default: `"baseline"`): What the stored `elo` is worth. `"provider"` for a ClubElo or eloratings.net rating, `"baseline"` for a regional estimate. See "Watchability Gating & Regional Baselines" in `CONTEXT.md`.
-* `api_id` (Integer, unique, Nullable): Opaque local badge-cache key (`/static/badges/{api_id}.png`), not a live API-Football team id.
+* `api_id` (Integer, unique, Nullable): API-Football club id, used to build the crest URL. Ids from other providers belong in `external_team_mappings`.
 * **Uniqueness**: The global unique constraint on `Team.name` is replaced with a composite unique constraint `uq_team_name_country` on `(name, country_code)` to allow name reuse across different countries/contexts.
+* `country_code` (String, Nullable): Empty for a club whose provider gives no country. Older club codes are often abbreviations of the name (Parma is `PAR`): read it through `country_of` in `backend/services/ingestion/club_country.py`.
 
 #### `fixtures` (Fixture)
 Stores match schedules, scores, and cached metrics.
@@ -119,11 +120,11 @@ Since ClubElo uses distinct team spellings, ELO integration uses a fuzzy-matched
    ```bash
    python -m backend.ingestor review-elo-matches
    ```
-   Generates a JSON review list at `backend/data/elo_name_review.json` fuzzy matching DB clubs against ClubElo. Match confidences below `0.85` are marked `"needs_review"`.
+   Generates a JSON review list at `backend/data/elo_name_review.json` fuzzy matching DB clubs against ClubElo. Match confidences below `0.86` are marked `"needs_review"`. Below `0.6`, or when two names are equally close, `"clubelo_name"` is empty.
    
 2. **Review and approve**:
    Open `elo_name_review.json` and change the `"status"` of correct matches to `"approved"`. Correct any club name mismatches manually (e.g. mapping `"Nottingham Forest"` to `"Forest"`).
-   Add `"reviewed_by"` to every row you decide on, approved or left at `"needs_review"`. Re-running `review-elo-matches` keeps those rows as written, and a test fails on any approval below `0.85` without the marker or any ClubElo name approved for two teams.
+   Add `"reviewed_by"` to every row you decide on, approved or left at `"needs_review"`. Re-running `review-elo-matches` keeps those rows as written, and a test fails on any approval below `0.86` without the marker or any ClubElo name approved for two teams.
    
 3. **Commit approved mappings**:
    ```bash
@@ -134,8 +135,10 @@ Since ClubElo uses distinct team spellings, ELO integration uses a fuzzy-matched
 ### Step 3.3: Seed Fixtures & Matchdays
 Once teams and ELOs are loaded, fixtures can be seeded (idempotently):
 ```bash
-python -m backend.ingestor seed-competition --league=39 --season=2026 --comp-name="Premier League" --comp-type="League" --format-engine="league"
+python -m backend.cli seed-one --league=39
 ```
+`seed-competition --season=2026` is for calendar-year competitions: it names the season "2026" and refuses matches after 31 December.
+
 This creates the tournament edition, loads game weeks, and calculates default ELO-weighted odds (incorporating ELO home advantages if `neutral_venue=False`). Running this multiple times updates existing fixture results and statuses without duplicate inserts.
 
 ### 3.4 Target Remote Database Execution
@@ -148,7 +151,7 @@ To run seeding, migrations, or database updates against the remote database (suc
 DATABASE_URL=postgresql://your-username:your-password@your-railway-host:port/railway python -m alembic upgrade head
 
 # Run seeding on remote database
-DATABASE_URL=postgresql://your-username:your-password@your-railway-host:port/railway python -m backend.ingestor seed-competition --league=39 --season=2026 --comp-name="Premier League" --comp-type="League" --format-engine="league" --odds-key="soccer_epl" --home-advantage=70
+DATABASE_URL=postgresql://your-username:your-password@your-railway-host:port/railway python -m backend.cli seed-one --league=39
 ```
 
 > [!WARNING]
@@ -197,7 +200,7 @@ To prevent unnecessary external HTTP requests:
 * `/`, `/bracket`, `/calendar` and `/recommended` return 200.
 * `/api/fixtures`, `/api/fixtures/recommended`, `/api/fixtures/calendar` and `/api/competitions` return 200 and valid JSON.
 * The feed embedded in `/` is not empty while a tournament is active.
-* No match in the Today, Tomorrow and This week lists or in the recommended list is still Scheduled more than 4 hours after kickoff. The feed in `/` is left out: it also holds the last 14 days, where a postponed match stays Scheduled.
+* No match in the Today, Tomorrow and This week lists or in the recommended list is still Scheduled more than 4 hours after kickoff. The feed in `/` is left out: it also holds the last 14 days, where a match may still lack its result.
 
 Failing checks are retried for 3 minutes, because a deploy may still be starting.
 

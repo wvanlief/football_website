@@ -9,13 +9,18 @@ Tracker: leftover review is #145 (human SQL only). Follow-ups from the 2026-09-1
 A **stamp** is a provider fixture id on `fixtures.api_id`.
 
 - Football-Data.org: `fd_575331`
+- openfootball: `of_…`
+- Football-API: `fa_…`
+- Highlightly: `hl_…`
 - TheSportsDB: `tsdb_…`
 
-Overlay is additive (#142): match an existing row by provider id, then unique home/away in that tournament, then kickoff window; on match, stamp and update date/stage; on no match, INSERT. It must not DELETE and must not change home or away. A knockout rematch of a league-phase pairing is a new row (#216): a lone League Phase, Group Stage or Regular Season row matches a match in another stage only inside the ±12h kickoff window.
+A provider replaces another's stamp only if it ranks higher (see Stamp priority in `CONTEXT.md`), so an `fd_` stamp stays `fd_` whichever overlay runs next.
+
+Overlay is additive (#142): match an existing row by provider id, then unique home/away in that tournament, then kickoff window; on match, stamp (if the priority allows) and update date/stage; on no match, INSERT. It must not DELETE and must not change home or away. A knockout rematch of a league-phase pairing is a new row (#216): a lone League Phase, Group Stage or Regular Season row matches a match in another stage only inside the ±12h kickoff window.
 
 The home/away lookup compares team **ids**, so the provider's teams must resolve to the same clubs as the existing row. A provider team resolves through its external-id mapping first, then by name. `seed_competition` (seed-one) and both overlay methods run `merge_club_aliases` before they resolve teams, so a mapping onto a known alias duplicate is folded into the catalog club first (#165).
 
-**Unstamped** means `api_id` is null or blank. The row is a local seed/draw leftover until overlay links it. Unstamped is not “unplayed”: Liverpool vs Atlético Madrid on 2026-09-09 is Finished and stamped (`fd_575331`).
+**Unstamped** means `api_id` is null or blank (`is_stamped` and `unstamped_clause` in `backend/services/ingestion/fixture_identity.py`). The row is a local seed/draw leftover until overlay links it. Unstamped is not “unplayed”: Liverpool vs Atlético Madrid on 2026-09-09 is Finished and stamped (`fd_575331`).
 
 ## Leftover SELECT (#145)
 
@@ -71,7 +76,7 @@ python -m backend.cli recalculate                      # tables, streaks, model 
 ```
 
 - An entry is refused when a name is missing or used twice, the clubs played each other, or two finished copies of a match disagree. The rest still runs, and the command exits 1.
-- The kept match takes the other copy's result, bookmaker odds, player stats and bracket links. A named round replaces "League Phase", because some providers give every match that label.
+- The kept match takes the other copy's result, bookmaker odds, player stats and bracket links. A named round replaces "League Phase", because some providers gave every match that label (#188).
 - Each approved pair is also in `TEAM_NAME_ALIASES`. Seeds and overlays apply those aliases, but skip a pair whose merge would delete a match.
 - To approve a new suspect, add it to the review file and to `TEAM_NAME_ALIASES`. A test keeps them in step.
 

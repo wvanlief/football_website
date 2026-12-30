@@ -825,7 +825,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                     displayDate = match.formatted_date_short || 'TBD';
                                 }
                             }
-                            td.innerHTML = `<span style="color: var(--text-secondary); font-size: 0.75rem;">${isAway ? '@ ' : ''}${displayDate}</span>`;
+                            td.innerHTML = `<span style="color: var(--text-secondary); font-size: 0.75rem;">${isAway ? '@ ' : ''}${isStopped(match) ? match.status : displayDate}</span>`;
                         }
 
                         td.addEventListener('click', () => {
@@ -884,7 +884,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         ? `<span class="match-score">${match.score}</span>` 
                         : (match.status === 'Live'
                             ? `<span class="match-score live">${match.score}</span><span class="live-indicator"><span class="live-dot"></span>Live</span>`
-                            : `<span class="match-time">${match.formatted_time}</span>`
+                            : `<span class="match-time">${kickoffText(match)}</span>`
                           )
                     }
                     <span class="match-vs">vs</span>

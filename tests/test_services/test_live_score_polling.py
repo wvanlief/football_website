@@ -5,9 +5,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from backend.database import Competition, Fixture, Team, Tournament
-from backend.services.providers.football_api import FootballApiProvider
-from backend.services.providers.football_data import apply_matches_to_existing_fixtures
-from backend.services.providers.highlightly import HighlightlyProvider, _status_and_scores
+from backend.services.providers.football_api import FootballApiProvider, normalize_match as from_football_api
+from backend.services.providers.football_data import apply_matches_to_existing_fixtures, normalize_matches
+from backend.services.providers.highlightly import HighlightlyProvider, normalize_match as from_highlightly
 from backend.services.updater import update_live_scores
 from backend.services import queries, updater
 
@@ -52,13 +52,13 @@ def test_live_poll_queries_distinct_kickoff_dates_and_preserves_fallback(db_sess
             if miss == "error":
                 raise RuntimeError("provider unavailable")
             return []
-        return [_hl(f.id, f.date_utc, "Premier League", f.home_team.name, f.away_team.name,
-                    "Second half", "2-1") for f in fixtures if f.date_utc.date().isoformat() == date]
+        return [from_highlightly(_hl(f.id, f.date_utc, "Premier League", f.home_team.name, f.away_team.name,
+                                     "Second half", "2-1")) for f in fixtures if f.date_utc.date().isoformat() == date]
 
     def fallback(self):
         fallback_calls.append(True)
-        return [_fa(f.id, f.date_utc, 39, "Premier League", f.home_team.name, f.away_team.name,
-                    "2H", 2, 1) for f in fixtures[:2]], False
+        return [from_football_api(_fa(f.id, f.date_utc, 39, "Premier League", f.home_team.name, f.away_team.name,
+                                      "2H", 2, 1)) for f in fixtures[:2]], False
 
     monkeypatch.setattr(HighlightlyProvider, "fetch_matches_by_date", fetch)
     monkeypatch.setattr(FootballApiProvider, "fetch_live_fixtures", fallback)
@@ -86,7 +86,7 @@ def isolated_feed_cache(tmp_path, monkeypatch):
         _forbid("standings"),
     )
     monkeypatch.setattr("backend.services.updater.propagate_knockout_fixtures", _forbid("knockout"))
-    monkeypatch.setattr("backend.services.lifecycle.finish_fixture", _forbid("finish_fixture"))
+    monkeypatch.setattr("backend.services.updater.record_match", _forbid("record_match"))
     monkeypatch.setattr(
         "backend.services.format_adapters.CompetitionSyncAdapter.sync_live_scores",
         _forbid("adapter live"),
@@ -173,25 +173,17 @@ def _fa(match_id, kickoff, league_id, league_name, home, away, short, home_goals
     }
 
 
-def test_in_play_states_including_extra_time_are_live():
-    assert _status_and_scores({
-        "state": {"description": "Second half", "score": {"current": "2-1"}},
-    }) == ("Live", 2, 1)
-    assert _status_and_scores({
-        "state": {"description": "Extra time", "score": {"current": "1-1"}},
-    }) == ("Live", 1, 1)
-    assert _status_and_scores({
-        "state": {"description": "Penalties", "score": {"current": "1-1"}},
-    }) == ("Live", 1, 1)
-    assert _status_and_scores({
-        "state": {"description": "Break", "score": {"current": "1-1"}},
-    }) == ("Live", 1, 1)
-    assert _status_and_scores({
-        "state": {"description": "After extra time", "score": {"current": "2-1"}},
-    }) == ("Finished", 2, 1)
-    assert _status_and_scores({
-        "state": {"description": "After penalties", "score": {"current": "2-1"}},
-    }) == ("Finished", 2, 1)
+@pytest.mark.parametrize("description,status", [
+    ("Second half", "Live"),
+    ("Extra time", "Live"),
+    ("Penalties", "Live"),
+    ("Break", "Live"),
+    ("After extra time", "Finished"),
+    ("After penalties", "Finished"),
+])
+def test_in_play_states_including_extra_time_are_live(description, status):
+    match = from_highlightly(_hl(1, datetime.now(timezone.utc), "FA Cup", "Arsenal", "Chelsea", description, "2-1"))
+    assert (match.status, match.home_score, match.away_score) == (status, 2, 1)
 
 
 def test_highlightly_second_half_updates_fd_fixture_and_patches_score_only(
@@ -317,18 +309,18 @@ def test_live_finished_match_is_settled_by_the_next_daily_sync(
     assert fixture.api_id == "fd_4242"
 
     # Next daily sync: Football-Data.org reports the same final score.
-    # apply_matches_to_existing_fixtures binds its own finish_fixture, so the
-    # autouse guard on backend.services.lifecycle.finish_fixture does not apply.
+    # apply_matches_to_existing_fixtures binds its own record_match, so the
+    # autouse guard on backend.services.updater.record_match does not apply.
     updated, finished = apply_matches_to_existing_fixtures(
         db_session,
-        [{
+        normalize_matches([{
             "id": 4242,
             "utcDate": kickoff.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "status": "FINISHED",
             "homeTeam": {"name": "Arsenal"},
             "awayTeam": {"name": "Chelsea"},
             "score": {"fullTime": {"home": 3, "away": 1}},
-        }],
+        }]),
         tournament_id=tourney.id,
     )
     db_session.commit()

@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from backend.database import Competition, Fixture, SessionLocal, Team, Tournament, TournamentTeam
+from backend.database import Competition, Fixture, Team, Tournament, TournamentTeam, open_session
 from backend.services.ingestion.normalizer import NameNormalizer
 
 # League letter + group number -> teams. Spelling is the draw name.
@@ -230,7 +230,7 @@ def stamp(db, execute: bool) -> int:
 
 def main() -> None:
     execute = "--execute" in sys.argv
-    db = SessionLocal()
+    db = open_session()
     try:
         raise SystemExit(stamp(db, execute))
     finally:

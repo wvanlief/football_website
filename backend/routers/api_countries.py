@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 import backend.crud.team as crud_team
 from backend.database import get_db, Team, TournamentTeam
 from backend.schemas.tournament import CountryDetailsResponse, CountrySimpleOut
+from backend.services.ingestion.normalized_match import STOPPED_STATUSES
 from backend.services.queries import get_country_details
 from backend.services.ratings import rating_fields
 
@@ -53,7 +54,7 @@ def get_all_countries(
             }
     
     # Get all scheduled/live fixtures ordered by date
-    fixtures_query = db.query(Fixture).filter(Fixture.status != "Finished")
+    fixtures_query = db.query(Fixture).filter(Fixture.status.notin_({"Finished"} | STOPPED_STATUSES))
     if tournament_id is not None:
         fixtures_query = fixtures_query.filter(Fixture.tournament_id == tournament_id)
     else:
