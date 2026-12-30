@@ -901,9 +901,7 @@ document.addEventListener('DOMContentLoaded', () => {
             
             <div class="card-footer">
                 <div class="odds-row">
-                    <span>H: <span class="odds-val">${match.odds.home.toFixed(2)}</span></span>
-                    <span>D: <span class="odds-val">${match.odds.draw.toFixed(2)}</span></span>
-                    <span>A: <span class="odds-val">${match.odds.away.toFixed(2)}</span></span>
+                    ${oddsRowHtml(match.odds)}
                 </div>
                 <div class="card-extra-info">
                     ${match.reasons.length > 0 

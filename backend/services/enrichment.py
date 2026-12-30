@@ -121,7 +121,7 @@ def enrich_fixture(f: Fixture, db: Session, target_tz: ZoneInfo, team_players_ma
         pass
 
     display_stage = f"Group {group_letter}" if f.stage == "Group Stage" and group_letter else f.stage
-    latest_odds = f.latest_odds
+    latest_odds = f.latest_odds if f.odds_history else None
 
     comp_name = comp.name if comp else None
     comp_badge = comp.badge if comp else "⚽"
@@ -164,7 +164,7 @@ def enrich_fixture(f: Fixture, db: Session, target_tz: ZoneInfo, team_players_ma
             "home": latest_odds.odds_home,
             "draw": latest_odds.odds_draw,
             "away": latest_odds.odds_away
-        },
+        } if latest_odds else None,
         "watchability": {
             "overall": overall_score,
             "competitiveness": f.competitiveness_score,

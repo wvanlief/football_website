@@ -842,9 +842,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
                 <div class="card-footer">
                     <div class="odds-row">
-                        <span>H: <span class="odds-val">${match.odds.home.toFixed(2)}</span></span>
-                        <span>D: <span class="odds-val">${match.odds.draw.toFixed(2)}</span></span>
-                        <span>A: <span class="odds-val">${match.odds.away.toFixed(2)}</span></span>
+                        ${oddsRowHtml(match.odds)}
                     </div>
                     ${match.reasons.length > 0
                     ? `<p class="narrative-snippet"><i class="fa-solid fa-circle-info"></i> ${match.reasons[0]}</p>`

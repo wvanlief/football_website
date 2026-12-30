@@ -142,11 +142,12 @@ ODDS_SOURCE_MODEL = "elo_model"      # prices computed by calculate_default_odds
 
 
 class FallbackOdds(NamedTuple):
-    """Display prices for a fixture with no odds rows.
+    """Placeholder ``latest_odds`` returns for a fixture with no odds rows.
 
     Immutable: assigning to it raises AttributeError, so it cannot leak one
-    fixture's odds into every other odds-less fixture. Scoring checks
-    ``Fixture.odds_history`` and treats an odds-less fixture as having no odds.
+    fixture's odds into every other odds-less fixture. Scoring and the feed
+    check ``Fixture.odds_history`` and treat an odds-less fixture as having no
+    odds, so these prices are never shown or scored.
     """
     odds_home: float = 2.0
     odds_draw: float = 3.0

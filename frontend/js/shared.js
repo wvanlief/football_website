@@ -194,6 +194,17 @@ function getRatingIcon(score) {
 }
 
 /**
+ * Contents of a match card's odds row. ``odds`` is null when the fixture has none.
+ */
+function oddsRowHtml(odds) {
+    if (!odds) return '<span>No odds available</span>';
+    return `
+        <span>H: <span class="odds-val">${odds.home.toFixed(2)}</span></span>
+        <span>D: <span class="odds-val">${odds.draw.toFixed(2)}</span></span>
+        <span>A: <span class="odds-val">${odds.away.toFixed(2)}</span></span>`;
+}
+
+/**
  * Toast Notification Helper
  */
 function showToast(message, duration = 3000) {
@@ -290,6 +301,7 @@ async function openMatchDetails(matchOrId, currentTz = null) {
     const oddsScore = match.watchability ? match.watchability.odds : 50;
     const formScore = match.watchability ? match.watchability.form : 50;
     const narrScore = match.watchability ? match.watchability.narrative : 50;
+    const metricText = (score) => (score == null ? 'N/A' : `${score}%`);
 
     modalContainer.innerHTML = `
         <div class="modal-header">
@@ -311,40 +323,40 @@ async function openMatchDetails(matchOrId, currentTz = null) {
             <div class="metric-bar-group">
                 <div class="metric-label-row">
                     <span>ELO Competitiveness</span>
-                    <span>${compScore}%</span>
+                    <span>${metricText(compScore)}</span>
                 </div>
                 <div class="bar-bg">
-                    <div class="bar-fill" style="width: 0%" data-width="${compScore}%"></div>
+                    <div class="bar-fill" style="width: 0%" data-width="${compScore || 0}%"></div>
                 </div>
             </div>
             
             <div class="metric-bar-group">
                 <div class="metric-label-row">
                     <span>Odds Competitiveness</span>
-                    <span>${oddsScore}%</span>
+                    <span>${metricText(oddsScore)}</span>
                 </div>
                 <div class="bar-bg">
-                    <div class="bar-fill" style="width: 0%" data-width="${oddsScore}%"></div>
+                    <div class="bar-fill" style="width: 0%" data-width="${oddsScore || 0}%"></div>
                 </div>
             </div>
             
             <div class="metric-bar-group">
                 <div class="metric-label-row">
                     <span>Player & Team Form</span>
-                    <span>${formScore}%</span>
+                    <span>${metricText(formScore)}</span>
                 </div>
                 <div class="bar-bg">
-                    <div class="bar-fill" style="width: 0%" data-width="${formScore}%"></div>
+                    <div class="bar-fill" style="width: 0%" data-width="${formScore || 0}%"></div>
                 </div>
             </div>
             
             <div class="metric-bar-group">
                 <div class="metric-label-row">
                     <span>Tournament Stakes</span>
-                    <span>${narrScore}%</span>
+                    <span>${metricText(narrScore)}</span>
                 </div>
                 <div class="bar-bg">
-                    <div class="bar-fill" style="width: 0%" data-width="${narrScore}%"></div>
+                    <div class="bar-fill" style="width: 0%" data-width="${narrScore || 0}%"></div>
                 </div>
             </div>
         </div>
@@ -411,5 +423,6 @@ window.resolveTimezone = resolveTimezone;
 window.getRatingClass = getRatingClass;
 window.getRatingText = getRatingText;
 window.getRatingIcon = getRatingIcon;
+window.oddsRowHtml = oddsRowHtml;
 window.showToast = showToast;
 window.openMatchDetails = openMatchDetails;
