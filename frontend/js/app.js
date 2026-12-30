@@ -788,9 +788,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const ratingText = getRatingText(match.watchability.overall);
             const ratingIcon = getRatingIcon(match.watchability.overall);
 
-            const badgeHtml = match.competition_name
-                ? `<span class="competition-badge" title="${match.competition_name}">${match.competition_badge || '⚽'} ${match.competition_name}</span>`
-                : '';
+            const badgeHtml = matchCompetitionBadgeHtml(match);
 
             const card = document.createElement('div');
             const compName = match.competition_name || '';
@@ -804,7 +802,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="card-flag-bg away-flag-bg" style="background-image: url('${getFlagUrl(match.away_team, 'w320')}');"></div>
                 ${showDate ? `<div class="tile-date-title"><i class="fa-regular fa-calendar"></i> ${match.formatted_date}</div>` : ''}
                 <div class="card-header">
-                    <div style="display: flex; gap: 6px; align-items: center;">
+                    <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
                         <span class="stage-tag">${match.stage}</span>
                         ${badgeHtml}
                     </div>
@@ -966,7 +964,7 @@ document.addEventListener('DOMContentLoaded', () => {
         inspector.innerHTML = `
             <div class="inspector-card glass">
                 <div class="inspector-header">
-                    <span class="competition-badge">${match.competition_badge || '⚽'} ${match.competition_name || 'Top League'}</span>
+                    ${matchCompetitionBadgeHtml(match) || '<span></span>'}
                     <span class="inspector-watchability-pill ${ratingClass}"><i class="fa-solid fa-fire"></i> ${match.watchability.overall}% Rating</span>
                 </div>
 

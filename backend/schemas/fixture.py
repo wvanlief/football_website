@@ -19,6 +19,9 @@ class WatchabilitySchema(BaseModel):
 
 class FixtureOut(BaseModel):
     id: int
+    tournament_id: Optional[int] = None
+    competition_name: Optional[str] = None
+    competition_badge: Optional[str] = None
     home_team: TeamOut
     away_team: TeamOut
     date: str

@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 APP_JS = Path("frontend/js/app.js").read_text(encoding="utf-8")
+SHARED_JS = Path("frontend/js/shared.js").read_text(encoding="utf-8")
 
 
 def _extract_inspector() -> str:
@@ -32,7 +33,7 @@ const document = {
 const window = { innerWidth: 1280 };
 function getRatingClass() { return 'average'; }
 function getFlagUrl() { return '/static/badges/default.png'; }
-"""
+""" + SHARED_JS[SHARED_JS.index("function escapeHtml"):SHARED_JS.index("/**\n * Toast Notification Helper")]
 
 
 def _render(match: dict) -> str:

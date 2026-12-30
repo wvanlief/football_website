@@ -180,9 +180,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const percentile = match.watchability.percentile;
         const topPctText = percentile ? `Top ${Math.max(1, Math.round(100 - percentile))}%` : '';
 
-        const badgeHtml = match.competition_name
-            ? `<span class="competition-badge" title="${match.competition_name}">${match.competition_badge || '⚽'} ${match.competition_name}</span>`
-            : '';
+        const badgeHtml = matchCompetitionBadgeHtml(match);
 
         const card = document.createElement('div');
         card.className = `match-card ${ratingClass}`;

@@ -5,6 +5,7 @@
  * - COUNTRY_FLAGS & getFlagUrl (handles national flags + club crest fallbacks)
  * - resolveTimezone (user-selected zone, else the device's Intl zone, else UTC)
  * - getRatingClass, getRatingText, getRatingIcon (consistent Watchability tiers)
+ * - matchCompetitionBadgeHtml (escaped competition pill, empty when unnamed)
  * - showToast (debounced notification toast)
  * - openMatchDetails (modal inspector with progress bar animations & tournament routing)
  */
@@ -191,6 +192,21 @@ function getRatingIcon(score) {
     if (score >= 65.0) return 'fa-solid fa-fire';
     if (score >= 45.0) return 'fa-solid fa-chart-simple';
     return 'fa-solid fa-face-meh';
+}
+
+function escapeHtml(value) {
+    const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(value).replace(/[&<>"']/g, (char) => entities[char]);
+}
+
+/**
+ * Competition pill for match cards and the side inspector.
+ * Returns '' when the fixture names no competition: no invented label.
+ */
+function matchCompetitionBadgeHtml(match) {
+    if (!match.competition_name) return '';
+    const name = escapeHtml(match.competition_name);
+    return `<span class="competition-badge" title="${name}">${escapeHtml(match.competition_badge || '⚽')} ${name}</span>`;
 }
 
 /**
@@ -424,5 +440,6 @@ window.getRatingClass = getRatingClass;
 window.getRatingText = getRatingText;
 window.getRatingIcon = getRatingIcon;
 window.oddsRowHtml = oddsRowHtml;
+window.matchCompetitionBadgeHtml = matchCompetitionBadgeHtml;
 window.showToast = showToast;
 window.openMatchDetails = openMatchDetails;
