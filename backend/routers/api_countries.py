@@ -7,6 +7,7 @@ from backend.database import get_db, Team, TournamentTeam
 from backend.schemas.tournament import CountryDetailsResponse, CountrySimpleOut
 from backend.services.ingestion.normalized_match import STOPPED_STATUSES
 from backend.services.queries import get_country_details
+from backend.services.ratings import rating_fields
 
 router = APIRouter(prefix="/api/country", tags=["Countries"])
 
@@ -95,7 +96,7 @@ def get_all_countries(
         result.append(
             CountrySimpleOut(
                 name=t.name,
-                elo=t.elo,
+                **rating_fields(t),
                 logo_url=t.badge_url,
                 group_name=team_group_map.get(t.id),
                 competition_name=t_info.get("competition_name"),

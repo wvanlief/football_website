@@ -51,6 +51,10 @@ class Tournament(Base):
     fixtures = relationship("Fixture", back_populates="tournament", cascade="all, delete-orphan")
     tournament_teams = relationship("TournamentTeam", back_populates="tournament", cascade="all, delete-orphan")
 
+ELO_BASIS_PROVIDER = "provider"  # rated by ClubElo or eloratings.net
+ELO_BASIS_BASELINE = "baseline"  # no provider rates the team: a regional estimate
+
+
 class Team(Base):
     __tablename__ = "teams"
     
@@ -68,6 +72,10 @@ class Team(Base):
     
     # ELO & Form cache (stored on team for fast lookup)
     elo = Column(Integer, default=1500)
+    # What `elo` is worth. Unlike `elo_source`, which only says which provider to ask.
+    elo_basis = Column(
+        String, nullable=False, default=ELO_BASIS_BASELINE, server_default=ELO_BASIS_BASELINE
+    )
     form_score = Column(Float, default=50.0) # 0 to 100
     win_streak = Column(Integer, default=0)
     draw_streak = Column(Integer, default=0)
@@ -145,11 +153,12 @@ ODDS_SOURCE_MODEL = "elo_model"      # prices computed by calculate_default_odds
 
 
 class FallbackOdds(NamedTuple):
-    """Display prices for a fixture with no odds rows.
+    """Placeholder ``latest_odds`` returns for a fixture with no odds rows.
 
     Immutable: assigning to it raises AttributeError, so it cannot leak one
-    fixture's odds into every other odds-less fixture. Scoring checks
-    ``Fixture.odds_history`` and treats an odds-less fixture as having no odds.
+    fixture's odds into every other odds-less fixture. Scoring and the feed
+    check ``Fixture.odds_history`` and treat an odds-less fixture as having no
+    odds, so these prices are never shown or scored.
     """
     odds_home: float = 2.0
     odds_draw: float = 3.0

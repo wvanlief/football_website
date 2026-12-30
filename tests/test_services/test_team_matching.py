@@ -9,7 +9,8 @@ from unittest.mock import patch
 import pytest
 
 from backend.database import ExternalTeamMapping, FixtureOdds, Team
-from backend.scoring import get_regional_baseline_elo, is_hot_list_eligible
+from backend.scoring import is_hot_list_eligible
+from backend.services.ratings import regional_baselines
 from backend.services.elo import AUTO_APPROVE_CONFIDENCE, fuzzy_match_team, review_elo_matches
 from backend.services.ingestion import team_resolver
 from backend.services.ingestion.club_country import country_of, origin_of
@@ -196,6 +197,10 @@ def test_a_known_alias_stored_twice_is_not_ambiguous(db_session):
 
 # --- country codes --------------------------------------------------------------
 
+def _baseline(db, team):
+    return regional_baselines(db, [team])[team.id]
+
+
 def test_a_new_club_without_a_country_has_no_code(db_session):
     resolver = TeamResolver()
     parma = resolver.resolve(db_session, "openfootball", "Parma", "Parma")
@@ -212,16 +217,19 @@ def test_stored_abbreviations_are_not_read_as_american_countries(db_session, nam
     row = tournament(db_session, cup(db_session, "UEFA Conference League"))
     match = fixture(db_session, row, team, club(db_session, "Visitors"))
     assert country_of(team) is None
-    assert get_regional_baseline_elo(team, "UEFA Conference League") == 1500.0
+    assert _baseline(db_session, team) == 1500
+    assert _baseline(db_session, club(db_session, f"{name} Reserves", code)) == 1500  # No matches to tell.
     assert is_hot_list_eligible(match, team, match.away_team)
 
 
 def test_a_real_country_code_still_gives_the_regional_baseline(db_session):
-    assert get_regional_baseline_elo(club(db_session, "Libertad", "ECU")) == 1620.0
-    assert get_regional_baseline_elo(club(db_session, "Inter Miami", "USA")) == 1520.0
+    assert _baseline(db_session, club(db_session, "Libertad", "ECU")) == 1620
+    assert _baseline(db_session, club(db_session, "Inter Miami", "USA")) == 1520
     brazil = Team(name="Brazil", country_code="BRA", team_type="National", elo=1500)
-    assert get_regional_baseline_elo(brazil) == 1620.0
-    assert get_regional_baseline_elo(club(db_session, "No Country")) == 1500.0
+    db_session.add(brazil)
+    db_session.flush()
+    assert _baseline(db_session, brazil) == 1620
+    assert _baseline(db_session, club(db_session, "No Country")) == 1500
 
 
 def test_every_seeded_club_competition_tells_where_its_clubs_play():

@@ -51,7 +51,7 @@ def test_record_elo_history_different_dates(db_session):
 
 def test_unchanged_clubelo_sync_records_daily_marker(db_session, monkeypatch):
     competition = Competition(name="Marker League", type="League")
-    team = Team(name="Marker FC", elo=1500, elo_source="clubelo")
+    team = Team(name="Marker FC", elo=1500, elo_basis="provider", elo_source="clubelo")
     db_session.add_all([competition, team])
     db_session.commit()
     fetch = Mock(return_value={"Marker FC": 1500})

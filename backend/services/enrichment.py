@@ -16,6 +16,7 @@ import backend.crud.player as crud_player
 from backend.scoring import calculate_global_percentile, get_score_tier
 from backend.services.ingestion.normalized_match import STOPPED_STATUSES
 from backend.services.knockout import resolve_placeholder_name
+from backend.services.ratings import rating_fields
 
 
 def get_timezone(tz_str: str) -> ZoneInfo:
@@ -122,7 +123,7 @@ def enrich_fixture(f: Fixture, db: Session, target_tz: ZoneInfo, team_players_ma
         pass
 
     display_stage = f"Group {group_letter}" if f.stage == "Group Stage" and group_letter else f.stage
-    latest_odds = f.latest_odds
+    latest_odds = f.latest_odds if f.odds_history else None
 
     comp_name = comp.name if comp else None
     comp_badge = comp.badge if comp else "⚽"
@@ -137,7 +138,7 @@ def enrich_fixture(f: Fixture, db: Session, target_tz: ZoneInfo, team_players_ma
         "competition_badge": comp_badge,
         "home_team": {
             "name": home_team.name if home_team else resolve_placeholder_name(db, f.home_team_placeholder, f.tournament_id),
-            "elo": home_team.elo if home_team else 1500,
+            **rating_fields(home_team),
             "form_score": home_team.form_score if home_team else 50.0,
             "win_streak": home_team.win_streak if home_team else 0,
             "logo_url": home_team.badge_url if home_team else "/static/badges/default.png",
@@ -146,7 +147,7 @@ def enrich_fixture(f: Fixture, db: Session, target_tz: ZoneInfo, team_players_ma
         },
         "away_team": {
             "name": away_team.name if away_team else resolve_placeholder_name(db, f.away_team_placeholder, f.tournament_id),
-            "elo": away_team.elo if away_team else 1500,
+            **rating_fields(away_team),
             "form_score": away_team.form_score if away_team else 50.0,
             "win_streak": away_team.win_streak if away_team else 0,
             "logo_url": away_team.badge_url if away_team else "/static/badges/default.png",
@@ -165,7 +166,7 @@ def enrich_fixture(f: Fixture, db: Session, target_tz: ZoneInfo, team_players_ma
             "home": latest_odds.odds_home,
             "draw": latest_odds.odds_draw,
             "away": latest_odds.odds_away
-        },
+        } if latest_odds else None,
         "watchability": {
             "overall": overall_score,
             "competitiveness": f.competitiveness_score,

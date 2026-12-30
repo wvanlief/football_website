@@ -401,6 +401,9 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    white-space: nowrap;
     opacity: 0.85;
+}
+
+.card-header > .score-badge {
+    white-space: nowrap;
 }

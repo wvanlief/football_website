@@ -5,6 +5,8 @@
  * - COUNTRY_FLAGS & getFlagUrl (handles national flags + club crest fallbacks)
  * - resolveTimezone (user-selected zone, else the device's Intl zone, else UTC)
  * - getRatingClass, getRatingText, getRatingIcon (consistent Watchability tiers)
+ * - matchCompetitionBadgeHtml (escaped competition pill, empty when unnamed)
+ * - formatElo, eloTitle, eloHtml (a team's rating, marked when it is only an estimate)
  * - showToast (debounced notification toast)
  * - openMatchDetails (modal inspector with progress bar animations & tournament routing)
  */
@@ -30,6 +32,30 @@ const COUNTRY_FLAGS = {
     "Albania": "al", "Georgia": "ge", "Ireland": "ie", "Republic of Ireland": "ie",
     "Northern Ireland": "gb-nir", "Finland": "fi", "Iceland": "is"
 };
+
+/**
+ * A team's rating as text: "1874", or "~1620 est." when elo_basis says no
+ * provider rates the team. Empty when the payload has no rating.
+ */
+function formatElo(team) {
+    if (!team || team.elo == null) return '';
+    return team.elo_basis === 'baseline' ? `~${team.elo} est.` : String(team.elo);
+}
+
+/** Tooltip that explains an estimated rating. Empty for a rated team. */
+function eloTitle(team) {
+    return team && team.elo_basis === 'baseline'
+        ? 'Estimate for the region: this team has no provider rating yet'
+        : '';
+}
+
+/** "ELO 1874" in a span, or an empty string without a rating. */
+function eloHtml(team, className) {
+    const elo = formatElo(team);
+    if (!elo) return '';
+    const title = eloTitle(team);
+    return `<span class="${className}"${title ? ` title="${title}"` : ''}>ELO ${elo}</span>`;
+}
 
 /**
  * Returns the crest/flag URL the server chose for a team (logo_url).
@@ -180,6 +206,32 @@ function getRatingIcon(score) {
     return 'fa-solid fa-face-meh';
 }
 
+function escapeHtml(value) {
+    const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    return String(value).replace(/[&<>"']/g, (char) => entities[char]);
+}
+
+/**
+ * Competition pill for match cards and the side inspector.
+ * Returns '' when the fixture names no competition: no invented label.
+ */
+function matchCompetitionBadgeHtml(match) {
+    if (!match.competition_name) return '';
+    const name = escapeHtml(match.competition_name);
+    return `<span class="competition-badge" title="${name}">${escapeHtml(match.competition_badge || '⚽')} ${name}</span>`;
+}
+
+/**
+ * Contents of a match card's odds row. ``odds`` is null when the fixture has none.
+ */
+function oddsRowHtml(odds) {
+    if (!odds) return '<span>No odds available</span>';
+    return `
+        <span>H: <span class="odds-val">${odds.home.toFixed(2)}</span></span>
+        <span>D: <span class="odds-val">${odds.draw.toFixed(2)}</span></span>
+        <span>A: <span class="odds-val">${odds.away.toFixed(2)}</span></span>`;
+}
+
 /**
  * Toast Notification Helper
  */
@@ -277,6 +329,7 @@ async function openMatchDetails(matchOrId, currentTz = null) {
     const oddsScore = match.watchability ? match.watchability.odds : 50;
     const formScore = match.watchability ? match.watchability.form : 50;
     const narrScore = match.watchability ? match.watchability.narrative : 50;
+    const metricText = (score) => (score == null ? 'N/A' : `${score}%`);
 
     modalContainer.innerHTML = `
         <div class="modal-header">
@@ -298,40 +351,40 @@ async function openMatchDetails(matchOrId, currentTz = null) {
             <div class="metric-bar-group">
                 <div class="metric-label-row">
                     <span>ELO Competitiveness</span>
-                    <span>${compScore}%</span>
+                    <span>${metricText(compScore)}</span>
                 </div>
                 <div class="bar-bg">
-                    <div class="bar-fill" style="width: 0%" data-width="${compScore}%"></div>
+                    <div class="bar-fill" style="width: 0%" data-width="${compScore || 0}%"></div>
                 </div>
             </div>
             
             <div class="metric-bar-group">
                 <div class="metric-label-row">
                     <span>Odds Competitiveness</span>
-                    <span>${oddsScore}%</span>
+                    <span>${metricText(oddsScore)}</span>
                 </div>
                 <div class="bar-bg">
-                    <div class="bar-fill" style="width: 0%" data-width="${oddsScore}%"></div>
+                    <div class="bar-fill" style="width: 0%" data-width="${oddsScore || 0}%"></div>
                 </div>
             </div>
             
             <div class="metric-bar-group">
                 <div class="metric-label-row">
                     <span>Player & Team Form</span>
-                    <span>${formScore}%</span>
+                    <span>${metricText(formScore)}</span>
                 </div>
                 <div class="bar-bg">
-                    <div class="bar-fill" style="width: 0%" data-width="${formScore}%"></div>
+                    <div class="bar-fill" style="width: 0%" data-width="${formScore || 0}%"></div>
                 </div>
             </div>
             
             <div class="metric-bar-group">
                 <div class="metric-label-row">
                     <span>Tournament Stakes</span>
-                    <span>${narrScore}%</span>
+                    <span>${metricText(narrScore)}</span>
                 </div>
                 <div class="bar-bg">
-                    <div class="bar-fill" style="width: 0%" data-width="${narrScore}%"></div>
+                    <div class="bar-fill" style="width: 0%" data-width="${narrScore || 0}%"></div>
                 </div>
             </div>
         </div>
@@ -398,5 +451,7 @@ window.resolveTimezone = resolveTimezone;
 window.getRatingClass = getRatingClass;
 window.getRatingText = getRatingText;
 window.getRatingIcon = getRatingIcon;
+window.oddsRowHtml = oddsRowHtml;
+window.matchCompetitionBadgeHtml = matchCompetitionBadgeHtml;
 window.showToast = showToast;
 window.openMatchDetails = openMatchDetails;

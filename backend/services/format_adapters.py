@@ -3,10 +3,10 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
 
-from backend.database import Team, Fixture, Tournament, Competition, FixtureOdds
+from backend.database import Team, Fixture, Tournament, Competition
 from backend.services.ingestion import NameNormalizer
 from backend.services.ingestion.fixture_identity import is_stamped
-from backend.services.odds import calculate_default_odds
+from backend.services.odds import add_model_odds
 from backend.services.lifecycle import finish_fixture
 from backend.services.providers.football_data import (
     COMPETITION_CODE_MAP,
@@ -366,10 +366,6 @@ class CompetitionSyncAdapter(BaseFormatAdapter):
                 ).first()
 
             if not fixture:
-                h_elo = home_team.elo if home_team else 1700
-                a_elo = away_team.elo if away_team else 1700
-                odds_h, odds_d, odds_a = calculate_default_odds(h_elo, a_elo, neutral_venue=comp.neutral_venue, home_advantage=comp.home_advantage_elo or 100)
-
                 fixture = Fixture(
                     tournament_id=tourney.id,
                     home_team_id=home_team.id if home_team else None,
@@ -387,14 +383,7 @@ class CompetitionSyncAdapter(BaseFormatAdapter):
                 )
                 db.add(fixture)
                 db.flush()
-                init_odds = FixtureOdds(
-                    fixture_id=fixture.id,
-                    recorded_at=date_utc - timedelta(days=2),
-                    odds_home=odds_h,
-                    odds_draw=odds_d,
-                    odds_away=odds_a
-                )
-                db.add(init_odds)
+                add_model_odds(db, fixture, recorded_at=date_utc - timedelta(days=2))
                 fixtures_created += 1
             else:
                 fixture.date_utc = date_utc

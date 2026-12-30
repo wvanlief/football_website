@@ -11,12 +11,11 @@ def test_resolve_creates_new_team(db_session):
         raw_name="Arsenal FC",
         external_id=57,
         team_type="Club",
-        default_elo=1850
     )
 
     assert team is not None
     assert team.name == "Arsenal"
-    assert team.elo == 1850
+    assert (team.elo, team.elo_basis) == (1500, "baseline")
 
     # Verify ExternalTeamMapping created
     mapping = db_session.query(ExternalTeamMapping).filter_by(
@@ -139,7 +138,6 @@ def test_lookup_key_matches_fc_porto(db_session):
         provider_name="football_data",
         raw_name="Porto",
         team_type="Club",
-        default_elo=1700,
     )
     assert resolved.id == porto.id
     assert resolved.elo == 1805

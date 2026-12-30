@@ -45,7 +45,7 @@ def test_list_is_sorted_by_next_match_then_name(client, db_session, world_cup):
     # "Upcoming" means within seven days.
     assert [row["has_upcoming_game"] for row in body] == [True, True, False, False, False, False]
     assert body[0] == {
-        "name": "Spain", "elo": 1500, "logo_url": "https://flagcdn.com/w80/es.png", "group_name": "C",
+        "name": "Spain", "elo": 1500, "elo_basis": "baseline", "logo_url": "https://flagcdn.com/w80/es.png", "group_name": "C",
         "competition_name": "World Cup", "competition_badge": "🏆", "tournament_id": world_cup.id,
         "next_match_date": _iso(in_two_days), "has_upcoming_game": True,
     }

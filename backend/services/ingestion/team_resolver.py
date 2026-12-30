@@ -5,6 +5,7 @@ from backend.crud.mapping import get_team_by_external_id, link_team_external_id
 from backend.services.ingestion.normalized_match import Club
 from backend.services.ingestion.club_country import Origin, competitions_of, country_of, origin_of
 from backend.services.ingestion.normalizer import NameNormalizer
+from backend.services.ratings import country_baseline, elo_to_form
 
 
 def is_placeholder(name: str) -> bool:
@@ -42,7 +43,6 @@ class TeamResolver:
         raw_name: str,
         external_id: Optional[str | int] = None,
         team_type: str = "Club",
-        default_elo: int = 1500,
         country_code: Optional[str] = None,
         api_id: Optional[int] = None,
         logo_url: Optional[str] = None,
@@ -62,7 +62,7 @@ class TeamResolver:
         club = Club(raw_name, external_id, tuple(alt_names or ()), country_code, logo_url)
         found = self._look_up(db, provider_name, club, team_type, api_id, tournament_id)
         return self._link_or_create(
-            db, provider_name, club, found, team_type, api_id, default_elo=default_elo, elo_source=elo_source
+            db, provider_name, club, found, team_type, api_id, elo_source=elo_source
         )
 
     def resolve_clubs(
@@ -108,7 +108,7 @@ class TeamResolver:
 
     def _link_or_create(
         self, db: Session, provider_name: str, club: Club, found: tuple[Optional[Team], bool], team_type: str,
-        api_id: Optional[int], default_elo: int = 1500, elo_source: Optional[str] = None,
+        api_id: Optional[int], elo_source: Optional[str] = None,
     ) -> Optional[Team]:
         if not club.name or is_placeholder(club.name):
             return None
@@ -135,7 +135,9 @@ class TeamResolver:
         if not calc_country_code and team_type == "National" and canonical:
             calc_country_code = self.normalizer.get_country_code(canonical)
 
-        form_score = round(min(95.0, max(45.0, 50.0 + (default_elo - 1500) * 0.05)), 1)
+        # An estimate until a provider rates the team. ``refresh_baselines``
+        # corrects it from the competitions the team turns out to play in.
+        elo = country_baseline(calc_country_code)
         resolved_elo_source = elo_source or (
             "clubelo" if team_type == "Club" else "eloratings"
         )
@@ -145,8 +147,8 @@ class TeamResolver:
             country_code=calc_country_code,
             team_type=team_type,
             elo_source=resolved_elo_source,
-            elo=default_elo,
-            form_score=form_score,
+            elo=elo,
+            form_score=elo_to_form(elo),
             api_id=api_id,
             logo_url=club.crest_url
         )

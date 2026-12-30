@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-from backend.services import queries
 from tests import factories
 from tests.page import match, run_page
 
@@ -121,7 +120,6 @@ def test_clicking_a_hero_team_opens_its_page():
 def test_served_homepage_shows_a_stored_match(client, db_session, monkeypatch, tmp_path):
     """End to end: the page and the feed as the server sends them."""
     monkeypatch.setattr("backend.services.feed_builder.CACHE_FILE_PATH", str(tmp_path / "feed.json"))
-    monkeypatch.setattr(queries, "_FIXTURES_CACHE", {})
     league = factories.tournament(db_session, factories.league(db_session))
     factories.fixture(db_session, league, factories.team(db_session, "Ajax"), factories.team(db_session, "PSV"),
                       kickoff=datetime.now(timezone.utc) + timedelta(days=3), watchability_score=88)

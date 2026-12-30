@@ -319,7 +319,7 @@
     "api_football_name": "Deportivo La Coruna",
     "clubelo_name": "Deportivo",
     "confidence": 0.5,
-    "elo": 1500,
+    "elo": null,
     "status": "approved",
     "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
   },

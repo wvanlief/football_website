@@ -506,7 +506,7 @@ def test_the_aggregate_decides_a_stored_tie(season, db_session):
     first, second = _tie(AUTUMN, AUTUMN + timedelta(days=7), status="FT", goals=(1, 0))
     first["goals"], first["fixture"]["status"] = {"home": 3, "away": 0}, {"short": "FT"}
     leg1, leg2 = season("football_api", [first, second], "Copa del Rey").values()
-    assert _two_legged_tie_winner(db_session, leg2) == leg1.home_team_id
+    assert _two_legged_tie_winner(leg1, leg2) == leg1.home_team_id
     assert leg2.leg_number == 2
 
 
@@ -529,8 +529,8 @@ def test_a_replay_is_won_by_its_own_result(season, db_session):
     """It looks like a second leg. The first match was a draw, so the aggregate says the same."""
     first, replay = _tie(AUTUMN, AUTUMN + timedelta(days=10), "3rd Round", status="FT", goals=(0, 1))
     first["goals"], first["fixture"]["status"] = {"home": 2, "away": 2}, {"short": "FT"}
-    _, stored = season("football_api", [first, replay], "FA Cup").values()
-    assert _two_legged_tie_winner(db_session, stored) == stored.winner_id == stored.away_team_id
+    drawn, stored = season("football_api", [first, replay], "FA Cup").values()
+    assert _two_legged_tie_winner(drawn, stored) == stored.winner_id == stored.away_team_id
 
 
 # --- ambiguous clubs ------------------------------------------------------------------

@@ -113,7 +113,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
                 <div class="hero-elo-metric">
                     <span class="label">ENGINE ELO VALUE</span>
-                    <span class="value">${data.elo}</span>
+                    <span class="value" title="${eloTitle(data)}">${formatElo(data)}</span>
                 </div>
             </div>
         `;
@@ -187,7 +187,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <img src="${getFlagUrl(match.home_team)}" class="team-flag" alt="">
                             <span class="team-name" title="${match.home_team.name}">${match.home_team.name}</span>
                         </div>
-                        <span class="elo-val">ELO ${match.home_team.elo}</span>
+                        ${eloHtml(match.home_team, 'elo-val')}
                     </div>
                     
                     <div class="match-info-center">
@@ -206,14 +206,12 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="team-name" title="${match.away_team.name}">${match.away_team.name}</span>
                             <img src="${getFlagUrl(match.away_team)}" class="team-flag" alt="">
                         </div>
-                        <span class="elo-val">ELO ${match.away_team.elo}</span>
+                        ${eloHtml(match.away_team, 'elo-val')}
                     </div>
                 </div>
                 <div class="card-footer">
                     <div class="odds-row">
-                        <span>H: <span class="odds-val">${match.odds.home.toFixed(2)}</span></span>
-                        <span>D: <span class="odds-val">${match.odds.draw.toFixed(2)}</span></span>
-                        <span>A: <span class="odds-val">${match.odds.away.toFixed(2)}</span></span>
+                        ${oddsRowHtml(match.odds)}
                     </div>
                     ${match.reasons.length > 0 
                         ? `<p class="narrative-snippet"><i class="fa-solid fa-circle-info"></i> ${match.reasons[0]}</p>`

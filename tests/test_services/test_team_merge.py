@@ -125,7 +125,7 @@ CITY = ("Manchester City", "Man City")
 def city(db, ucl):
     """The two City rows and their doubled match, as production stored them."""
     keep = club(db, "Manchester City", ucl, elo=1500)
-    other = club(db, "Man City", ucl, api_id=50, logo_url="https://crests/65.png", country_code="ENG", elo=1950)
+    other = club(db, "Man City", ucl, api_id=50, logo_url="https://crests/65.png", country_code="ENG", elo=1950, elo_basis="provider")
     napoli = club(db, "Napoli", ucl)
     return keep, other, napoli
 

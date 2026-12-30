@@ -180,9 +180,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const percentile = match.watchability.percentile;
         const topPctText = percentile ? `Top ${Math.max(1, Math.round(100 - percentile))}%` : '';
 
-        const badgeHtml = match.competition_name
-            ? `<span class="competition-badge" title="${match.competition_name}">${match.competition_badge || '⚽'} ${match.competition_name}</span>`
-            : '';
+        const badgeHtml = matchCompetitionBadgeHtml(match);
 
         const card = document.createElement('div');
         card.className = `match-card ${ratingClass}`;
@@ -213,7 +211,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <img src="${getFlagUrl(match.home_team)}" class="team-flag" alt="">
                         <span class="team-name" title="${match.home_team.name}">${match.home_team.name}</span>
                     </div>
-                    <span class="elo-val">ELO ${match.home_team.elo}</span>
+                    ${eloHtml(match.home_team, 'elo-val')}
                 </div>
                 
                 <div class="match-info-center">
@@ -232,15 +230,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         <span class="team-name" title="${match.away_team.name}">${match.away_team.name}</span>
                         <img src="${getFlagUrl(match.away_team)}" class="team-flag" alt="">
                     </div>
-                    <span class="elo-val">ELO ${match.away_team.elo}</span>
+                    ${eloHtml(match.away_team, 'elo-val')}
                 </div>
             </div>
             
             <div class="card-footer">
                 <div class="odds-row">
-                    <span>H: <span class="odds-val">${match.odds.home.toFixed(2)}</span></span>
-                    <span>D: <span class="odds-val">${match.odds.draw.toFixed(2)}</span></span>
-                    <span>A: <span class="odds-val">${match.odds.away.toFixed(2)}</span></span>
+                    ${oddsRowHtml(match.odds)}
                 </div>
                 <div class="card-extra-info">
                     ${match.reasons.length > 0

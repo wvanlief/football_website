@@ -7,6 +7,7 @@ import os
 import sys
 import json
 import tempfile
+import threading
 import time
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
@@ -22,6 +23,12 @@ from backend.services.eligibility import active_tournament_ids, eligible_fixture
 
 CACHE_FILE_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "fixtures_feed_cache.json")
 
+# Held while the file is built on demand or changed. Reentrant: a build and a score patch both write inside it.
+_FEED_LOCK = threading.RLock()
+# After a build that found nothing to publish, requests wait this long before they try another.
+EMPTY_BUILD_RETRY_SECONDS = 60
+_next_build_at = 0.0
+
 
 def _write_feed_cache(payload: dict) -> None:
     """Replace the cache file in one step so readers never see a partial JSON document."""
@@ -31,7 +38,8 @@ def _write_feed_cache(payload: dict) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, ensure_ascii=False, indent=2)
-        os.replace(tmp_path, CACHE_FILE_PATH)
+        with _FEED_LOCK:
+            os.replace(tmp_path, CACHE_FILE_PATH)
     except Exception:
         try:
             os.unlink(tmp_path)
@@ -53,7 +61,7 @@ def build_fixtures_feed_cache(db: Session, force_enrichment: bool = False, now: 
     if now_utc.tzinfo is None:
         now_utc = now_utc.replace(tzinfo=timezone.utc)
 
-    # Use canonical query for eligible fixtures (rolling window with strict future-only off-season fallback)
+    # Use canonical query for eligible fixtures (rolling window, plus the next upcoming ones in the off-season)
     fixtures = eligible_fixtures(db, tournament_id=None, now_utc=now_utc)
 
     active_ids = active_tournament_ids(db)
@@ -98,6 +106,27 @@ def build_fixtures_feed_cache(db: Session, force_enrichment: bool = False, now: 
     print(f"Successfully generated {CACHE_FILE_PATH} with {len(enriched_fixtures)} fixtures in {elapsed}ms.")
     return feed_payload
 
+
+def load_or_build_feed_cache(db: Session, now: datetime | None = None) -> dict | None:
+    """The feed for a request: the file on disk, or a first build when there is none.
+
+    Concurrent requests share one build. Returns None when active tournaments have
+    nothing to publish: that is never written as an empty feed, and is not rebuilt
+    on every request.
+    """
+    global _next_build_at
+    feed = load_precalculated_feed_cache()
+    if feed is not None:
+        return feed
+    with _FEED_LOCK:
+        feed = load_precalculated_feed_cache()
+        if feed is None and time.monotonic() >= _next_build_at:
+            feed = build_fixtures_feed_cache(db, now=now)
+            if feed is None:
+                _next_build_at = time.monotonic() + EMPTY_BUILD_RETRY_SECONDS
+        return feed
+
+
 def patch_feed_cache_scores(updates: list[dict]) -> bool:
     """Replace ``status`` and ``score`` on cached fixtures. Leave every other key.
 
@@ -105,34 +134,36 @@ def patch_feed_cache_scores(updates: list[dict]) -> bool:
     """
     if not updates:
         return False
-    cache = load_precalculated_feed_cache()
-    if not cache or not isinstance(cache.get("fixtures"), list):
-        return False
     by_id = {}
     for item in updates:
         fixture_id = item.get("id")
         if fixture_id is None:
             continue
         by_id[fixture_id] = item
-    changed = False
-    for fixture in cache["fixtures"]:
-        patch = by_id.get(fixture.get("id"))
-        if not patch:
-            continue
-        status = patch.get("status")
-        score = patch.get("score")
-        if fixture.get("status") == status and fixture.get("score") == score:
-            continue
-        fixture["status"] = status
-        fixture["score"] = score
-        changed = True
-    if not changed:
-        return False
-    _write_feed_cache(cache)
-    return True
+    # Load and write under one lock, or a build finishing in between would be overwritten.
+    with _FEED_LOCK:
+        cache = load_precalculated_feed_cache()
+        if not cache or not isinstance(cache.get("fixtures"), list):
+            return False
+        changed = False
+        for fixture in cache["fixtures"]:
+            patch = by_id.get(fixture.get("id"))
+            if not patch:
+                continue
+            status = patch.get("status")
+            score = patch.get("score")
+            if fixture.get("status") == status and fixture.get("score") == score:
+                continue
+            fixture["status"] = status
+            fixture["score"] = score
+            changed = True
+        if not changed:
+            return False
+        _write_feed_cache(cache)
+        return True
 
 
-def load_precalculated_feed_cache() -> dict:
+def load_precalculated_feed_cache() -> dict | None:
     """Loads pre-calculated feed cache from disk if available."""
     if os.path.exists(CACHE_FILE_PATH):
         try:

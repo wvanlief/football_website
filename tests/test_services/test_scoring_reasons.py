@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from backend.database import Competition, Fixture, FixtureOdds, Team, Tournament, TournamentTeam
 from backend.scoring import score
+from tests.factories import team
 
 ELO_CLOSENESS_PHRASES = ("extremely close", "Well-matched clash")
 
@@ -41,12 +42,9 @@ def _cup(db: Session, name: str, comp_type: str = "Cup", format_engine: str = "c
     return comp
 
 
-def _teams(db: Session, home_elo: int, away_elo: int) -> tuple[Team, Team]:
-    home = Team(name="Reason Home FC", elo=home_elo, form_score=50.0, country_code="XX")
-    away = Team(name="Reason Away FC", elo=away_elo, form_score=50.0, country_code="XX")
-    db.add_all([home, away])
-    db.flush()
-    return home, away
+def _teams(db: Session, home_elo: int | None, away_elo: int | None) -> tuple[Team, Team]:
+    """Two teams, each rated by a provider unless its rating is None."""
+    return team(db, "Reason Home FC", elo=home_elo), team(db, "Reason Away FC", elo=away_elo)
 
 
 def test_knockout_reason_names_the_fixture_competition(db_session: Session):
@@ -94,7 +92,7 @@ def test_world_cup_reason_still_says_world_cup(db_session: Session):
 
 def test_two_unrated_teams_are_not_called_extremely_close(db_session: Session):
     """Original failure: 1500 vs 1500 is missing ClubElo, yet the reason said "extremely close"."""
-    home, away = _teams(db_session, 1500, 1500)
+    home, away = _teams(db_session, None, None)
     fixture = _fixture(db_session, _cup(db_session, "DFB Pokal"), home, away, "Round of 64")
 
     result = score(fixture, db_session)
@@ -105,8 +103,8 @@ def test_two_unrated_teams_are_not_called_extremely_close(db_session: Session):
 
 
 def test_one_unrated_team_is_not_called_close(db_session: Session):
-    """A 1500 default beside a real 1540 rating is no evidence of a close match."""
-    home, away = _teams(db_session, 1540, 1500)
+    """An estimate beside a real 1540 rating is no evidence of a close match."""
+    home, away = _teams(db_session, 1540, None)
     fixture = _fixture(db_session, _cup(db_session, "DFB Pokal"), home, away, "Round of 64")
 
     reasons = score(fixture, db_session).reasons

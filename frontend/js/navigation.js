@@ -434,7 +434,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     id: 'brazil', 
                     name: 'Brazil', 
                     icon: '🇧🇷', 
-                    keywords: ['brazil', 'flamengo', 'palmeiras', 'juventude', 'atletico-mg', 'gremio', 'mirassol', 'internacional', 'corinthians', 'brasileirao', 'serie a', 'round of 16'], 
+                    keywords: ['brazil', 'flamengo', 'palmeiras', 'juventude', 'atletico-mg', 'gremio', 'mirassol', 'internacional', 'corinthians', 'brasileirao', 'brasileirão', 'round of 16'],
                     teams: ['Flamengo', 'Palmeiras', 'Juventude', 'Atletico-MG', 'Gremio', 'Mirassol', 'Internacional', 'Corinthians'] 
                 }
             ]

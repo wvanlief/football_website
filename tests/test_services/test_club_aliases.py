@@ -68,7 +68,7 @@ def test_laliga_aliases_resolve_onto_existing_clubs(db_session):
 
 def test_merge_club_aliases_rewires_fixtures(db_session):
     canonical = Team(name="Club Brugge KV", api_id=569, elo=1500, team_type="Club", logo_url="/static/badges/569.png")
-    orphan = Team(name="Club Brugge", api_id=None, elo=1710, team_type="Club")
+    orphan = Team(name="Club Brugge", api_id=None, elo=1710, elo_basis="provider", team_type="Club")
     db_session.add_all([canonical, orphan])
     db_session.flush()
 
@@ -99,7 +99,7 @@ def test_merge_club_aliases_rewires_fixtures(db_session):
     assert db_session.query(Team).filter(Team.name == "Club Brugge").first() is None
     kv = db_session.query(Team).filter(Team.name == "Club Brugge KV").one()
     assert kv.api_id == 569
-    assert kv.elo == 1710
+    assert (kv.elo, kv.elo_basis) == (1710, "provider")
     fixture = db_session.query(Fixture).one()
     assert fixture.home_team_id == kv.id
     tt = db_session.query(TournamentTeam).filter(TournamentTeam.team_id == kv.id).one()
