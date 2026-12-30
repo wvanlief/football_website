@@ -1,5 +1,5 @@
 from typing import Optional
-from sqlalchemy.orm import Session, joinedload, aliased
+from sqlalchemy.orm import Session, joinedload, aliased, selectinload
 from backend.database import Fixture, Team, Tournament
 from backend.services.eligibility import (
     RECOMMENDED_MIN_SCORE,
@@ -101,12 +101,13 @@ def get_finished_fixtures_for_country(db: Session, country_name: str, tournament
     return q.all()
 
 def get_future_fixtures_for_country(db: Session, country_name: str, tournament_id: int = None) -> list[Fixture]:
-    """Returns all upcoming (non-finished) fixtures involving a specific team/country."""
+    """Returns all upcoming (non-finished) fixtures involving a specific team/country, with their odds loaded."""
     HomeTeam = aliased(Team)
     AwayTeam = aliased(Team)
     q = db.query(Fixture).options(
         joinedload(Fixture.home_team),
-        joinedload(Fixture.away_team)
+        joinedload(Fixture.away_team),
+        selectinload(Fixture.odds_history)
     ).join(HomeTeam, Fixture.home_team_id == HomeTeam.id).join(AwayTeam, Fixture.away_team_id == AwayTeam.id).filter(
         (Fixture.status != "Finished") & 
         ((HomeTeam.name == country_name) | (AwayTeam.name == country_name))
@@ -115,8 +116,11 @@ def get_future_fixtures_for_country(db: Session, country_name: str, tournament_i
         q = q.filter(Fixture.tournament_id == tournament_id)
     return q.all()
 
-def get_fixtures_for_group(db: Session, team_names: list[str], tournament_id: int = None, stage: str = None) -> list[Fixture]:
-    """Returns fixtures where both teams are in the provided list, optionally limited to one stage."""
+def get_fixtures_for_group(db: Session, team_names: list[str], tournament_id: int = None, stage: str = None, with_odds: bool = False) -> list[Fixture]:
+    """Returns fixtures where both teams are in the provided list, optionally limited to one stage.
+
+    Pass ``with_odds`` when the fixtures get enriched: it loads all their odds in one extra query.
+    """
     HomeTeam = aliased(Team)
     AwayTeam = aliased(Team)
     q = db.query(Fixture).options(
@@ -129,6 +133,8 @@ def get_fixtures_for_group(db: Session, team_names: list[str], tournament_id: in
         q = q.filter(Fixture.tournament_id == tournament_id)
     if stage is not None:
         q = q.filter(Fixture.stage == stage)
+    if with_odds:
+        q = q.options(selectinload(Fixture.odds_history))
     return q.all()
 
 def get_fixtures_by_stage(db: Session, stage: str, tournament_id: int = None) -> list[Fixture]:

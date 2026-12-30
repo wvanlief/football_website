@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple, Any
+from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
 from backend.database import Fixture, FixtureOdds, Tournament, TournamentTeam, Competition
@@ -47,7 +48,7 @@ class FixtureUpserter:
     - Matches existing fixtures by api_id, then a unique home/away pairing (a lone league-phase or
       group row never takes a knockout rematch), then ±12 hours.
     - Registers TournamentTeam associations when home/away teams are resolved.
-    - Adds model FixtureOdds once both teams are known, at most one per date.
+    - Adds model FixtureOdds once both teams are known, at most one per UTC date.
     - Settles finished fixtures through finish_fixture(). Settling is idempotent,
       so a Finished payload is settled on every upsert. A Finished payload
       without both scores is not settled; its fixture id is reported.
@@ -197,19 +198,19 @@ class FixtureUpserter:
 
     def _ensure_fixture_odds(self, db: Session, fixture: Fixture) -> bool:
         """
-        Adds model odds for a fixture if no odds entry exists for the current date (date deduplication).
+        Adds model odds for a fixture if no odds entry exists for the current UTC date (date deduplication).
         Returns True if new odds row was added.
         """
-        now_time = datetime.now(timezone.utc)
-        record_date = now_time.date()
-
-        # Check if an odds snapshot was already recorded for this fixture today
-        existing = db.query(FixtureOdds).filter(
-            FixtureOdds.fixture_id == fixture.id
-        ).all()
-        for o in existing:
-            if o.recorded_at and o.recorded_at.date() == record_date:
-                return False
+        # recorded_at holds naive UTC, so the bounds are naive too.
+        now_time = datetime.now(timezone.utc).replace(tzinfo=None)
+        today = now_time.replace(hour=0, minute=0, second=0, microsecond=0)
+        recorded_today = db.query(exists().where(
+            FixtureOdds.fixture_id == fixture.id,
+            FixtureOdds.recorded_at >= today,
+            FixtureOdds.recorded_at < today + timedelta(days=1),
+        )).scalar()
+        if recorded_today:
+            return False
 
         return add_model_odds(db, fixture, now_time)
 

@@ -379,7 +379,7 @@ def get_group_details(db: Session, group_letter: str, tz_str: str, tournament_id
     team_names = [s["name"] for s in standings]
     table_stage = table_stage_for_competition(tourney.competition if tourney else None)
     fixtures = crud_fixture.get_fixtures_for_group(
-        db, team_names, tournament_id=tournament_id, stage=table_stage
+        db, team_names, tournament_id=tournament_id, stage=table_stage, with_odds=True
     )
 
     # Preload maps to avoid N+1 queries

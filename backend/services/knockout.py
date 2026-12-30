@@ -11,7 +11,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from backend.database import Competition, Fixture, FixtureDependency, Tournament
-from backend.services.rescoring import rescore_fixtures
+from backend.services.rescoring import rescore_fixtures, scorable_fixtures
 
 NON_KNOCKOUT_STAGES = ("Group Stage", "Regular Season", "League Phase")
 
@@ -204,13 +204,15 @@ def propagate_knockout_fixtures(db: Session, now: datetime | None = None):
                     updated = True
                     modified_fixtures[target.id] = target
 
+    if not modified_fixtures:
+        return
     db.flush()
     for fixture in modified_fixtures.values():
         # Setting the id does not reload a relationship that was already read.
         db.expire(fixture, ["home_team", "away_team"])
     rescore_fixtures(
         db,
-        [f for f in modified_fixtures.values() if f.home_team and f.away_team],
+        scorable_fixtures(db).filter(Fixture.id.in_(modified_fixtures)).all(),
         reprice=True,
         now=now,
     )
