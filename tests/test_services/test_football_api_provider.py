@@ -3,7 +3,8 @@ from unittest.mock import MagicMock
 
 from backend.database import Competition, Fixture, Team, Tournament
 from backend.services.ingestion.engine import IngestionEngine
-from backend.services.providers.football_api import FootballApiProvider
+from backend.services.providers.football_api import FootballApiProvider, normalize_match
+from backend.services.providers.highlightly import normalize_match as from_highlightly
 from backend.services.rate_limiter import APIRateLimiter
 from backend.services.seeder import seed_single_competition
 
@@ -33,8 +34,7 @@ def test_football_api_normalizes_league_phase_with_fa_stamp(db_session, monkeypa
         _fetch,
     )
     provider = FootballApiProvider(api_key="test-key")
-    raw = provider.fetch_fixtures("UEFA Europa League", 2026, league_id=3)
-    assert len(raw) == 1
+    matches = provider.fetch_fixtures("UEFA Europa League", 2026, league_id=3)
     url, headers, provider_name = calls[0]
     assert url == "https://v3.football.api-sports.io/fixtures?league=3&season=2026"
     assert headers == {"x-apisports-key": "test-key"}
@@ -42,20 +42,13 @@ def test_football_api_normalizes_league_phase_with_fa_stamp(db_session, monkeypa
     assert "squads" not in url
     assert "media.api-sports.io" not in url
 
-    comp = Competition(name="UEFA Europa League", type="Cup", api_league_id=3)
-    db_session.add(comp)
-    db_session.flush()
-    tourney = Tournament(competition_id=comp.id, season_name="2026/27", status="Active")
-    db_session.add(tourney)
-    db_session.commit()
-
-    payload = provider.normalize_fixture_payload(db_session, raw[0], tourney.id, "Cup")
-    assert payload["api_id"] == "fa_880011"
-    assert payload["stage"] == "League Phase"
-    assert payload["matchday_number"] == 1
-    assert payload["home_team"].name == "Roma"
-    assert payload["away_team"].name == "FC Porto"
-    assert "media.api-sports.io" not in str(payload)
+    (match,) = matches
+    assert match == normalize_match(UEL_FIXTURE)
+    assert match.api_id == "fa_880011"
+    assert (match.stage, match.matchday) == ("League Phase", 1)
+    assert (match.home.name, match.away.name) == ("Roma", "FC Porto")
+    assert "media.api-sports.io" not in str(match)
+    assert db_session.query(Team).count() == 0  # Fetching writes nothing.
 
 
 def test_football_api_rate_limit_leaves_headroom():
@@ -281,7 +274,7 @@ def test_seed_one_overlays_uel_and_conference_from_football_api(db_session, monk
     assert tsdb_calls == []
 
 
-def test_unusable_football_api_payloads_continue_fallback_without_mutation(db_session):
+def test_unusable_football_api_payloads_continue_fallback_without_mutation(db_session, monkeypatch):
     from copy import deepcopy
 
     missing_date = deepcopy(UEL_FIXTURE)
@@ -290,33 +283,35 @@ def test_unusable_football_api_payloads_continue_fallback_without_mutation(db_se
     missing_team['teams']['away'] = {}
     finished_without_scores = deepcopy(UEL_FIXTURE)
     finished_without_scores['fixture']['status']['short'] = 'FT'
-    provider = FootballApiProvider(api_key='test-key', team_resolver=MagicMock())
-    provider.fetch_fixtures = MagicMock(return_value=[
-        {}, missing_date, missing_team, finished_without_scores,
-    ])
-    engine, _, highlightly, tsdb = _engine_with_football_api(provider)
-    highlightly.fetch_fixtures.return_value = [{'highlightly': 'fixture'}]
-    raw, selected, name = engine._collect_raw_fixtures('UEFA Europa League', 2026)
-    assert (raw, selected, name) == (
-        [{'highlightly': 'fixture'}], highlightly, 'Highlightly',
+    unusable = [{}, missing_date, missing_team, finished_without_scores]
+    monkeypatch.setattr(
+        'backend.services.providers.football_api.fetch_json_with_retry', lambda *a, **k: {'response': unusable},
     )
+    other = from_highlightly({
+        'id': 5, 'date': '2026-09-24T19:00:00Z', 'homeTeam': {'name': 'Roma'}, 'awayTeam': {'name': 'FC Porto'},
+    })
+    provider = FootballApiProvider(api_key='test-key')
+    engine, _, highlightly, tsdb = _engine_with_football_api(provider)
+    highlightly.fetch_fixtures.return_value = [other]
+    fetched = engine._fetch_season(db_session, 'UEFA Europa League', 2026, None, 3)
+    assert (fetched.matches, fetched.label) == ([other], 'Highlightly')
     tsdb.fetch_fixtures.assert_not_called()
 
     highlightly.fetch_fixtures.return_value = []
-    tsdb.fetch_fixtures.return_value = [{'tsdb': 'fixture'}]
-    raw, selected, name = engine._collect_raw_fixtures('UEFA Europa League', 2026)
-    assert (raw, selected, name) == ([{'tsdb': 'fixture'}], tsdb, 'TheSportsDB')
-    for item in provider.fetch_fixtures.return_value:
-        assert provider.normalize_fixture_payload(db_session, item, 1) is None
-    provider.team_resolver.resolve.assert_not_called()
+    tsdb.fetch_fixtures.return_value = [other]
+    fetched = engine._fetch_season(db_session, 'UEFA Europa League', 2026, None, 3)
+    assert (fetched.matches, fetched.label) == ([other], 'TheSportsDB')
+    assert db_session.query(Team).count() == 0
 
 
-def test_football_api_mixed_payload_keeps_only_normalizable_fixtures():
-    provider = FootballApiProvider(api_key='test-key', team_resolver=MagicMock())
-    provider.fetch_fixtures = MagicMock(return_value=[{}, UEL_FIXTURE])
-    engine, _, highlightly, tsdb = _engine_with_football_api(provider)
-    raw, selected, name = engine._collect_raw_fixtures('UEFA Europa League', 2026)
-    assert (raw, selected, name) == ([UEL_FIXTURE], provider, 'Football-API')
+def test_football_api_mixed_payload_keeps_only_normalizable_fixtures(db_session, monkeypatch):
+    monkeypatch.setattr(
+        'backend.services.providers.football_api.fetch_json_with_retry',
+        lambda *a, **k: {'response': [{}, UEL_FIXTURE]},
+    )
+    engine, _, highlightly, tsdb = _engine_with_football_api(FootballApiProvider(api_key='test-key'))
+    fetched = engine._fetch_season(db_session, 'UEFA Europa League', 2026, None, 3)
+    assert (fetched.matches, fetched.label) == ([normalize_match(UEL_FIXTURE)], 'Football-API')
     highlightly.fetch_fixtures.assert_not_called()
     tsdb.fetch_fixtures.assert_not_called()
-    provider.team_resolver.resolve.assert_not_called()
+    assert db_session.query(Team).count() == 0

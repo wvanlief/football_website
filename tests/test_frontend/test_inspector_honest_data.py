@@ -31,6 +31,7 @@ const document = {
 };
 const window = { innerWidth: 1280 };
 function getRatingClass() { return 'average'; }
+function isStopped() { return false; }
 function getFlagUrl() { return '/static/badges/default.png'; }
 """
 

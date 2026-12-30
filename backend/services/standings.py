@@ -5,17 +5,8 @@ from sqlalchemy.orm import Session
 from backend.database import Team, TournamentTeam, Fixture, Tournament, Competition
 import backend.crud.fixture as crud_fixture
 import backend.crud.team as crud_team
+from backend.services.ingestion.normalized_match import table_stage_for_competition
 
-
-def table_stage_for_competition(comp: Optional[Competition]) -> str:
-    """Fixture stage that feeds the competition's league/group table."""
-    if comp is None:
-        return "Group Stage"
-    if comp.format_engine == "league" or comp.type == "League":
-        return "Regular Season"
-    if comp.format_engine == "league_phase_knockout":
-        return "League Phase"
-    return "Group Stage"
 
 def recalculate_tournament_team_standings(db: Session, tournament_id: int):
     """
@@ -229,7 +220,7 @@ def calculate_points_needed_to_guarantee_top_2(db: Session, team_name: str, grou
                 "home_score": f.home_score,
                 "away_score": f.away_score
             })
-        else:
+        elif f.status != "Cancelled":
             scheduled_fixtures.append({
                 "home": h_name,
                 "away": a_name

@@ -1,19 +1,36 @@
-from typing import Any, Callable, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 from sqlalchemy.orm import Session
 
-from backend.crud.mapping import link_competition_external_id
+from backend.crud.mapping import get_external_id_for_competition, link_competition_external_id
 from backend.database import Competition, Tournament, Fixture
 from backend.scoring import score
-from backend.services.ingestion.preflight import IngestionAborted, PreflightGuard
+from backend.services.ingestion.normalized_match import NormalizedMatch
+from backend.services.ingestion.preflight import PreflightGuard
 from backend.services.ingestion.season import is_older_season
 from backend.services.ingestion.team_resolver import TeamResolver
 from backend.services.ingestion.fixture_upserter import FixtureUpserter, UpsertResult
 from backend.services.ingestion.team_merge import merge_club_aliases
+from backend.services.providers import football_api, football_data, highlightly, openfootball, thesportsdb
 from backend.services.providers.football_api import FootballApiProvider
 from backend.services.providers.football_data import COMPETITION_CODE_MAP, FootballDataProvider
 from backend.services.providers.highlightly import HighlightlyProvider
 from backend.services.providers.openfootball import OpenFootballProvider
-from backend.services.providers.thesportsdb import PROVIDER_NAME as THESPORTSDB, TheSportsDBProvider
+from backend.services.providers.thesportsdb import TheSportsDBProvider
+
+
+class Source(NamedTuple):
+    """A provider as the engine sees it: ``fetch_fixtures(name, season, league_id)``."""
+
+    name: str  # As stored on the external mappings.
+    label: str
+    provider: Any
+
+
+class Fetched(NamedTuple):
+    matches: List[NormalizedMatch]
+    label: str = "none"
+    skipped: Optional[str] = None  # Label of a provider that turned the request down.
+    found_league_ids: Dict[str, str] = {}  # Provider name -> league id it looked up itself.
 
 
 def _merge_aliases(db: Session) -> None:
@@ -79,6 +96,7 @@ class IngestionEngine:
     - Pre-flight guard checks fetched fixture count against DB to prevent data loss.
       A seed fetches and checks first; when the check aborts, nothing has changed.
     - A fixture that kicks off outside the tournament's season is refused and logged.
+    - Providers only fetch. They all return ``NormalizedMatch`` and the upserter writes it.
     - Fallback chain: Football-Data.org -> openfootball -> Football-API
       (competitions absent from Football-Data.org) -> Highlightly season dump
       -> TheSportsDB.
@@ -98,118 +116,58 @@ class IngestionEngine:
         self.team_resolver = team_resolver or TeamResolver()
         self.upserter = fixture_upserter or FixtureUpserter(team_resolver=self.team_resolver)
         self.fd_provider = fd_provider or FootballDataProvider(team_resolver=self.team_resolver)
-        self.openfootball_provider = openfootball_provider or OpenFootballProvider(
-            team_resolver=self.team_resolver
-        )
-        self.football_api_provider = football_api_provider or FootballApiProvider(
-            team_resolver=self.team_resolver
-        )
-        self.highlightly_provider = highlightly_provider or HighlightlyProvider(
-            team_resolver=self.team_resolver
-        )
-        self.tsdb_provider = tsdb_provider or TheSportsDBProvider(
-            team_resolver=self.team_resolver
-        )
-        self._fixture_request_skipped = False
+        self.openfootball_provider = openfootball_provider or OpenFootballProvider()
+        self.football_api_provider = football_api_provider or FootballApiProvider()
+        self.highlightly_provider = highlightly_provider or HighlightlyProvider()
+        self.tsdb_provider = tsdb_provider or TheSportsDBProvider()
 
-    def _collect_raw_fixtures(
-        self,
-        competition_name: str,
-        api_season: int,
-        db: Optional[Session] = None,
-        competition: Optional[Competition] = None,
-        api_league_id: Optional[int] = None,
-    ) -> Tuple[List[dict], Optional[object], str]:
-        fd_fixtures = self.fd_provider.fetch_fixtures(competition_name, api_season) or []
-        fd_skipped = getattr(self.fd_provider, "last_request_skipped", False) is True
-        self._fixture_request_skipped = fd_skipped
-        if fd_fixtures:
-            print(
-                f"Ingestion: using Football-Data.org for {competition_name} "
-                f"({len(fd_fixtures)} fixtures)."
-            )
-            self._fixture_request_skipped = False
-            return fd_fixtures, self.fd_provider, "Football-Data.org"
-
-        skip_openfootball = competition_name in {
-            "UEFA Europa League",
-            "UEFA Conference League",
-        }
-        if skip_openfootball:
-            print(
-                f"Ingestion: Football-Data.org returned no fixtures for {competition_name}; "
-                f"skipping openfootball (no 2026/27 European-cup dataset)."
-            )
-            of_fixtures: List[dict] = []
-        else:
-            print(
-                f"Ingestion: Football-Data.org returned no fixtures for {competition_name}; "
-                f"trying openfootball."
-            )
-            of_fixtures = self.openfootball_provider.fetch_fixtures(competition_name, api_season) or []
-        if of_fixtures:
-            print(
-                f"Ingestion: using openfootball for {competition_name} "
-                f"({len(of_fixtures)} fixtures)."
-            )
-            return of_fixtures, self.openfootball_provider, "openfootball"
-
+    def _chain(self, competition_name: str) -> List[Source]:
+        """The providers to try for a competition, in order."""
+        chain = [Source(football_data.PROVIDER_NAME, "Football-Data.org", self.fd_provider)]
+        # openfootball has no 2026/27 European-cup dataset.
+        if competition_name not in {"UEFA Europa League", "UEFA Conference League"}:
+            chain.append(Source(openfootball.PROVIDER_NAME, "openfootball", self.openfootball_provider))
         if competition_name not in COMPETITION_CODE_MAP:
-            league_id = api_league_id or (competition.api_league_id if competition is not None else None)
-            print(
-                f"Ingestion: trying Football-API for {competition_name} "
-                f"before TheSportsDB."
-            )
-            fa_fixtures = self.football_api_provider.fetch_fixtures(
-                competition_name,
-                api_season,
-                league_id=league_id,
-            ) or []
-            fa_fixtures = [
-                item for item in fa_fixtures
-                if self.football_api_provider.is_valid_fixture_payload(item)
-            ]
-            if fa_fixtures:
-                print(
-                    f"Ingestion: using Football-API for {competition_name} "
-                    f"({len(fa_fixtures)} fixtures)."
-                )
-                self._fixture_request_skipped = False
-                return fa_fixtures, self.football_api_provider, "Football-API"
+            chain.append(Source(football_api.PROVIDER_NAME, "Football-API", self.football_api_provider))
+            chain.append(Source(highlightly.PROVIDER_NAME, "Highlightly", self.highlightly_provider))
+        chain.append(Source(thesportsdb.PROVIDER_NAME, "TheSportsDB", self.tsdb_provider))
+        return chain
 
-            print(
-                f"Ingestion: trying Highlightly for {competition_name} "
-                f"before TheSportsDB."
-            )
-            hl_fixtures = self.highlightly_provider.fetch_fixtures(
-                competition_name, api_season
-            ) or []
-            if hl_fixtures:
-                print(
-                    f"Ingestion: using Highlightly for {competition_name} "
-                    f"({len(hl_fixtures)} fixtures)."
-                )
-                self._fixture_request_skipped = False
-                return hl_fixtures, self.highlightly_provider, "Highlightly"
+    def _fetch_from(
+        self, db: Session, source: Source, competition_name: str, api_season: int,
+        competition: Optional[Competition], api_league_id: Optional[int] = None,
+    ) -> Tuple[List[NormalizedMatch], Optional[str]]:
+        """Return (matches, league id that the provider had to look up). Writes nothing."""
+        league_id = None
+        if getattr(source.provider, "uses_catalog_league_id", False):
+            league_id = api_league_id or (competition.api_league_id if competition else None)
+        elif competition:
+            league_id = get_external_id_for_competition(db, competition.id, source.name)
+        matches = source.provider.fetch_fixtures(competition_name, api_season, league_id) or []
+        found = getattr(source.provider, "found_league_id", None)
+        return matches, found if isinstance(found, str) else None
 
-        print(
-            f"Ingestion: trying TheSportsDB for {competition_name}."
-        )
-        tsdb_fixtures = self.tsdb_provider.fetch_fixtures(
-            competition_name, api_season, db=db, competition=competition
-        ) or []
-        if tsdb_fixtures:
-            print(
-                f"Ingestion: using TheSportsDB for {competition_name} "
-                f"({len(tsdb_fixtures)} fixtures)."
+    def _fetch_season(
+        self, db: Session, competition_name: str, api_season: int,
+        competition: Optional[Competition], api_league_id: Optional[int],
+    ) -> Fetched:
+        """The season from the first provider of the chain that has it."""
+        skipped = None
+        found_league_ids: Dict[str, str] = {}
+        for source in self._chain(competition_name):
+            matches, found = self._fetch_from(
+                db, source, competition_name, api_season, competition, api_league_id
             )
-            return tsdb_fixtures, self.tsdb_provider, "TheSportsDB"
-
-        print(
-            f"Ingestion: no fixtures from Football-Data.org, openfootball, "
-            f"Football-API, Highlightly, or TheSportsDB for {competition_name}."
-        )
-        return [], None, "none"
+            if found:
+                found_league_ids[source.name] = found
+            if matches:
+                print(f"Ingestion: using {source.label} for {competition_name} ({len(matches)} fixtures).")
+                return Fetched(matches, source.label, skipped, found_league_ids)
+            if getattr(source.provider, "last_request_skipped", False) is True:
+                skipped = source.label
+            print(f"Ingestion: {source.label} returned no fixtures for {competition_name}.")
+        print(f"Ingestion: no provider has fixtures for {competition_name}.")
+        return Fetched([], skipped=skipped, found_league_ids=found_league_ids)
 
     def seed_competition(
         self,
@@ -239,17 +197,11 @@ class IngestionEngine:
             Tournament.season_name == season
         ).first()
 
-        # 1. Provider Fallback Chain: Football-Data.org -> openfootball -> Football-API -> Highlightly -> TheSportsDB
-        raw_fixtures, provider, source_name = self._collect_raw_fixtures(
-            competition_name, api_season, db=db, competition=comp, api_league_id=api_league_id
-        )
+        # 1. Provider fallback chain. Nothing is written yet, so an aborted seed leaves nothing behind.
+        fetched = self._fetch_season(db, competition_name, api_season, comp, api_league_id)
 
-        # 2. Run Pre-flight Safety Guard before any other write
-        try:
-            self.preflight.check_fixture_count(db, tourney.id if tourney else None, len(raw_fixtures))
-        except IngestionAborted:
-            db.rollback()  # The TheSportsDB fetch may have linked its league id.
-            raise
+        # 2. Run Pre-flight Safety Guard before any write
+        self.preflight.check_fixture_count(db, tourney.id if tourney else None, len(fetched.matches))
 
         # 3. Teams, then aliases, so that a duplicate club among them is folded too
         if seed_teams:
@@ -257,7 +209,6 @@ class IngestionEngine:
         _merge_aliases(db)
 
         # 4. Ensure Competition and Tournament exist
-        is_new_competition = comp is None
         comp = _get_or_create_competition(
             db,
             competition_name,
@@ -268,34 +219,21 @@ class IngestionEngine:
             odds_api_sport_key=odds_api_sport_key,
             home_advantage_elo=home_advantage_elo,
         )
-        tourney = _get_or_create_tournament(db, comp, season, has_fixtures=bool(raw_fixtures))
-        if is_new_competition and provider is self.tsdb_provider and raw_fixtures[0].get("idLeague"):
-            # The fetch could not store the league id: there was no competition to link it to.
-            link_competition_external_id(db, comp.id, THESPORTSDB, raw_fixtures[0]["idLeague"])
-
-        normalized_fixtures = []
-        if provider:
-            for item in raw_fixtures:
-                extra = {}
-                if provider is self.tsdb_provider:
-                    extra["competition_name"] = competition_name
-                norm_item = provider.normalize_fixture_payload(
-                    db, item, tourney.id, competition_type, **extra
-                )
-                if norm_item:
-                    normalized_fixtures.append(norm_item)
+        tourney = _get_or_create_tournament(db, comp, season, has_fixtures=bool(fetched.matches))
+        for provider_name, league_id in fetched.found_league_ids.items():
+            link_competition_external_id(db, comp.id, provider_name, league_id)
 
         # 5. Batch Upsert Fixtures
-        result = self.upserter.upsert_fixtures(db, tourney, normalized_fixtures, competition=comp)
+        result = self.upserter.upsert_fixtures(db, tourney, fetched.matches, competition=comp)
         _merge_aliases(db)
         self._score_tournament_fixtures(db, tourney.id)
-        if self._fixture_request_skipped:
+        if fetched.skipped:
             result.status = "skipped"
-            result.message = "Football-Data.org fixture request was skipped"
+            result.message = f"{fetched.skipped} fixture request was skipped"
         db.commit()
         print(
             f"Ingestion: upserted {result.created} created / {result.updated} updated "
-            f"fixtures for {competition_name} from {source_name}."
+            f"fixtures for {competition_name} from {fetched.label}."
         )
         return result
 
@@ -316,46 +254,8 @@ class IngestionEngine:
                 message="Football-Data.org key is not configured",
             )
 
-        raw_fixtures = self.fd_provider.fetch_fixtures(competition.name, api_season) or []
-        if not raw_fixtures:
-            print(
-                f"Overlay: Football-Data.org returned no fixtures for {competition.name}."
-            )
-            return UpsertResult(
-                status="skipped",
-                message="Football-Data.org returned no fixtures",
-            )
-
-        self.preflight.check_fixture_count(db, tournament.id, len(raw_fixtures))
-
-        # Fold alias duplicates before resolving teams, as seed_competition
-        # does. A provider id mapped to a duplicate club would otherwise miss
-        # the existing row's home/away ids and insert beside it.
-        _merge_aliases(db)
-
-        normalized_fixtures = []
-        for item in raw_fixtures:
-            norm_item = self.fd_provider.normalize_fixture_payload(
-                db, item, tournament.id, competition.type or "Cup"
-            )
-            if not norm_item:
-                continue
-            if not norm_item.get("home_team") or not norm_item.get("away_team"):
-                continue
-            normalized_fixtures.append(norm_item)
-
-        result = self.upserter.upsert_fixtures(
-            db, tournament, normalized_fixtures, competition=competition
-        )
-        _merge_aliases(db)
-        self._score_tournament_fixtures(db, tournament.id)
-        db.flush()
-        print(
-            f"Overlay: Football-Data.org stamped/inserted "
-            f"{result.created} created / {result.updated} updated "
-            f"fixtures for {competition.name}."
-        )
-        return result
+        source = Source(football_data.PROVIDER_NAME, "Football-Data.org", self.fd_provider)
+        return self._overlay(db, source, tournament, competition, api_season, preflight=True)
 
     def overlay_from_thesportsdb(
         self,
@@ -365,56 +265,37 @@ class IngestionEngine:
         api_season: int,
     ) -> UpsertResult:
         """Additive TheSportsDB overlay. Never falls back to openfootball or deletes a fixture."""
-        raw_fixtures = self.tsdb_provider.fetch_fixtures(
-            competition.name, api_season, db=db, competition=competition
-        ) or []
-        if not raw_fixtures:
-            print(
-                f"Overlay: TheSportsDB returned no fixtures for {competition.name}."
-            )
-            return UpsertResult(
-                status="skipped",
-                message="TheSportsDB returned no fixtures",
-            )
+        # No pre-flight check: TheSportsDB often lists fewer events than are already stamped,
+        # and an overlay only inserts or updates.
+        source = Source(thesportsdb.PROVIDER_NAME, "TheSportsDB", self.tsdb_provider)
+        return self._overlay(db, source, tournament, competition, api_season, preflight=False)
 
-        # Additive overlay must INSERT/UPDATE a subset; never abort (or DELETE)
-        # because TheSportsDB returned fewer events than already-stamped rows.
+    def _overlay(
+        self, db: Session, source: Source, tournament: Tournament, competition: Competition,
+        api_season: int, *, preflight: bool,
+    ) -> UpsertResult:
+        """Write one provider's season onto a tournament. Leaves out matches that are not drawn yet."""
+        matches, found_league_id = self._fetch_from(db, source, competition.name, api_season, competition)
+        if found_league_id:
+            link_competition_external_id(db, competition.id, source.name, found_league_id)
+        if not matches:
+            print(f"Overlay: {source.label} returned no fixtures for {competition.name}.")
+            return UpsertResult(status="skipped", message=f"{source.label} returned no fixtures")
+        if preflight:
+            self.preflight.check_fixture_count(db, tournament.id, len(matches))
 
-        # Fold alias duplicates before resolving teams (see overlay_from_football_data).
+        # Fold alias duplicates before resolving teams, as seed_competition
+        # does. A provider id mapped to a duplicate club would otherwise miss
+        # the existing row's home/away ids and insert beside it.
         _merge_aliases(db)
-
-        normalized_fixtures = []
-        for item in raw_fixtures:
-            norm_item = self.tsdb_provider.normalize_fixture_payload(
-                db,
-                item,
-                tournament.id,
-                competition.type or "Cup",
-                competition_name=competition.name,
-            )
-            if not norm_item:
-                continue
-            if not norm_item.get("home_team") or not norm_item.get("away_team"):
-                continue
-            normalized_fixtures.append(norm_item)
-
-        if not normalized_fixtures:
-            print(
-                f"Overlay: TheSportsDB returned no ingestible fixtures for {competition.name}."
-            )
-            return UpsertResult(
-                status="skipped",
-                message="TheSportsDB returned no ingestible fixtures",
-            )
-
         result = self.upserter.upsert_fixtures(
-            db, tournament, normalized_fixtures, competition=competition
+            db, tournament, matches, competition=competition, need_both_clubs=True
         )
         _merge_aliases(db)
         self._score_tournament_fixtures(db, tournament.id)
         db.flush()
         print(
-            f"Overlay: TheSportsDB stamped/inserted "
+            f"Overlay: {source.label} stamped/inserted "
             f"{result.created} created / {result.updated} updated "
             f"fixtures for {competition.name}."
         )

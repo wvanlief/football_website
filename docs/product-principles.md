@@ -83,17 +83,17 @@ A stamp is a provider fixture id on `Fixture.api_id`. Once a tournament has at l
 
 The rule (AGENTS.md rule 7): a fixture is upcoming when its status is Scheduled **and** its kickoff is at or after now. Status alone is not enough. A date-only check (`matchDateStr >= todayStr`) removes past days but still lets through a Scheduled match whose kickoff passed earlier today. To pick "the next match", start from a set that still holds future fixtures (rule 8).
 
-Live matches are in progress. The Today column shows them, but they are not upcoming. Finished matches are never upcoming.
+Live matches are in progress. The Today column shows them, but they are not upcoming. Finished matches are never upcoming. Neither are Postponed, Suspended and Cancelled ones (`STOPPED_STATUSES`): the Hot List, the featured match and the week column leave them out. The Today and Tomorrow columns, the calendar and the team page show the status in place of the kickoff time.
 
 The code checks "upcoming" in several ways today:
 
 | Where | Code | Check today |
 | --- | --- | --- |
 | Feed off-season fallback | `eligible_fixtures` in `eligibility.py` | kickoff at or after now |
-| Hot List, global (served from the feed cache) | `get_recommended_fixtures` in `backend/services/queries.py` | kickoff at or after now minus 4 hours, any status |
-| Hot List, one tournament | `recommended_fixtures` in `eligibility.py` | kickoff at or after now, any status; off when `TESTING=True` |
-| Homepage columns | `group_enriched_fixtures` in `backend/services/enrichment.py`, `processHydratedFixtures` in `frontend/js/app.js` | not Finished, and local date on or after today |
-| Team page, countries list | `get_future_fixtures_for_country` in `backend/crud/fixture.py`, `backend/routers/api_countries.py` | not Finished; no date check |
+| Hot List, global (served from the feed cache) | `get_recommended_fixtures` in `backend/services/queries.py` | kickoff at or after now minus 4 hours, any status but a stopped one |
+| Hot List, one tournament | `recommended_fixtures` in `eligibility.py` | kickoff at or after now, any status but a stopped one; off when `TESTING=True` |
+| Homepage columns | `group_enriched_fixtures` in `backend/services/enrichment.py`, `processHydratedFixtures` in `frontend/js/app.js` | not Finished or stopped, and local date on or after today |
+| Team page, countries list | `get_future_fixtures_for_country` in `backend/crud/fixture.py`, `backend/routers/api_countries.py` | not Finished (countries list: nor stopped); no date check |
 
 ### Eligibility
 
@@ -156,7 +156,7 @@ Places where the code does not yet follow the rules above, and the issue that fi
 
 | Gap | Issue |
 | --- | --- |
-| The Hot List checks "upcoming" two ways: now minus 4 hours with any status (cache path), or now (database path). `TESTING=True` turns the date check off. | #193 |
+| The Hot List checks "upcoming" two ways: now minus 4 hours (cache path), or now (database path). `TESTING=True` turns the date check off. | #193 |
 | The off-season fallback runs only when the 30-day window is empty. A window that holds only results skips it. | #193 |
 | The homepage date check keeps a Scheduled match whose kickoff passed earlier today. | None yet. #193's today-edge tests are the closest. |
 | The team page and the countries list treat any unfinished match as future, so a stale Scheduled row can show as "next match". | #194 |
@@ -166,6 +166,5 @@ Places where the code does not yet follow the rules above, and the issue that fi
 | ADR-0005's window promotion (top 2 or top 5 of the 8-day window) is not implemented. Tiers come from the score alone. | None. #196 keeps today's behaviour. |
 | Context labels reach no page: the homepage ignores them and the Hot List API never sets them. | #196 (rank in every payload) |
 | ADR-0003 and CONTEXT.md keep regular non-European matches off the global Hot List. `is_hot_list_eligible` in `scoring.py` computes this, but nothing reads it, so no region gate applies. | #197 |
-| Postponed and Cancelled map to Scheduled, so a cancelled match can look upcoming. | #188 |
 | PRODUCT.md and README.md still describe the Hot List as 75%+. ADR-0005 retired that cutoff. | None yet. |
 | CONTEXT.md defines the active season as `season_name == "2026"`. The code uses `Tournament.status == "Active"`. | None yet. |

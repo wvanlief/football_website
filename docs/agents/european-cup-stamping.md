@@ -76,7 +76,7 @@ python -m backend.cli recalculate                      # tables, streaks, upcomi
 ```
 
 - An entry is refused when a name is missing or used twice, the clubs played each other, or two finished copies of a match disagree. The rest still runs, and the command exits 1.
-- The kept match takes the other copy's result, bookmaker odds, player stats and bracket links. A named round replaces "League Phase", because some providers give every match that label.
+- The kept match takes the other copy's result, bookmaker odds, player stats and bracket links. A named round replaces "League Phase", because some providers gave every match that label (#188).
 - Each approved pair is also in `TEAM_NAME_ALIASES`. Seeds and overlays apply those aliases, but skip a pair whose merge would delete a match.
 - To approve a new suspect, add it to the review file and to `TEAM_NAME_ALIASES`. A test keeps them in step.
 

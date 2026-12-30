@@ -75,7 +75,7 @@ def count_active_tournaments(base_url: str) -> int:
 def check_homepage(text: str, base_url: str) -> None:
     """The feed also holds the last 14 days, so a past Scheduled match in it is not shown as upcoming.
 
-    It may be postponed (stored as Scheduled) or lack a result: that is about fresh data, not this check.
+    It may lack a result: that is about fresh data, not this check.
     """
     island = re.search(EMBEDDED_FEED, text, re.DOTALL)
     if not island:

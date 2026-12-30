@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from unittest.mock import patch, MagicMock
 
 from backend.database import Competition, Tournament, Fixture, Team
+from backend.services.providers.football_data import normalize_match
 from backend.services.seeder import seed_single_competition
 import backend.crud.fixture as crud_fixture
 
@@ -91,7 +92,7 @@ def test_seed_single_competition_invalid_id(db_session):
 
 
 def _fd_ucl_match(match_id, utc_date, home_short, away_short, home_name=None, away_name=None, matchday=1):
-    return {
+    return normalize_match({
         "id": match_id,
         "utcDate": utc_date,
         "status": "TIMED",
@@ -107,7 +108,7 @@ def _fd_ucl_match(match_id, utc_date, home_short, away_short, home_name=None, aw
             "name": away_name or away_short,
             "shortName": away_short,
         },
-    }
+    })
 
 
 @patch("backend.services.seeder.fetch_and_seed_teams")

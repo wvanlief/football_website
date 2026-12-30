@@ -36,6 +36,7 @@ from backend.services.ingestion.engine import (
     _get_or_create_tournament,
     seed_competition,
 )
+from backend.services.ingestion.normalized_match import Club, NormalizedMatch
 from backend.services.ingestion.team_resolver import AmbiguousClub
 from backend.services.odds import update_odds_from_api
 from backend.services.elo import (
@@ -65,7 +66,7 @@ _WC_STAGE_MAPPING = {
     "quarter": "Quarter-final",
     "semi": "Semi-final",
     "sf": "Semi-final",
-    "third": "Third-place play-off",
+    "third": "3rd Place",
     "final": "Final",
 }
 
@@ -172,31 +173,25 @@ def _normalize_wc_stage(raw_stage: str) -> str:
     if "semi" in stage_key:
         return "Semi-final"
     if "third" in stage_key or "3rd" in stage_key:
-        return "Third-place play-off"
+        return "3rd Place"
     if "final" in stage_key:
         return "Final"
     return raw_stage or "Group Stage"
 
 
-def _fallback_fixture_payloads() -> list[dict]:
-    payloads = []
-    for match in get_fallback_matches():
-        date_value = match.get("date")
-        dt_utc = (
-            datetime.fromisoformat(date_value)
-            if date_value
-            else datetime(2026, 6, 11, 12, 0, tzinfo=timezone.utc)
+def _fallback_matches() -> list[NormalizedMatch]:
+    return [
+        NormalizedMatch(
+            api_id=str(match["id"]),
+            provider="world_cup_static",
+            kickoff=datetime.fromisoformat(match["date"]),
+            home=Club(match["home"]),
+            away=Club(match["away"]),
+            status=match["status"],
+            stage=match["stage"],
         )
-        payloads.append({
-            "api_id": str(match["id"]),
-            "home_team_name": match["home"],
-            "away_team_name": match["away"],
-            "date_utc": dt_utc,
-            "stage": match.get("stage", "Group Stage"),
-            "status": match.get("status", "Scheduled"),
-            "provider_name": "world_cup_static",
-        })
-    return payloads
+        for match in get_fallback_matches()
+    ]
 
 
 def _seed_spotlight_players(db: Session, spotlight: dict) -> None:
@@ -284,8 +279,7 @@ def _seed_world_cup(db: Session) -> SeedResult:
 
     _seed_spotlight_players(db, wc.get("spotlight_players") or {})
 
-    payloads = _fallback_fixture_payloads()
-    upsert = upserter.upsert_fixtures(db, tourney, payloads, competition=comp)
+    upsert = upserter.upsert_fixtures(db, tourney, _fallback_matches(), competition=comp)
     db.commit()
     fixtures = db.query(Fixture).filter(Fixture.tournament_id == tourney.id).all()
     update_odds_from_api(fixtures, db)

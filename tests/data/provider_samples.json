@@ -1,0 +1,142 @@
+{
+ "openfootball": {
+  "Premier League": [
+   {
+    "round": "Matchday 1",
+    "date": "2026-08-21",
+    "time": "20:00",
+    "team1": "Arsenal FC",
+    "team2": "Coventry City FC",
+    "score": {
+     "ht": [
+      2,
+      0
+     ],
+     "ft": [
+      3,
+      0
+     ]
+    }
+   },
+   {
+    "round": "Matchday 23",
+    "date": "2027-01-30",
+    "time": "15:00",
+    "team1": "Aston Villa FC",
+    "team2": "Ipswich Town FC"
+   }
+  ],
+  "Bundesliga": [
+   {
+    "round": "Matchday 12",
+    "date": "2026-12-05",
+    "team1": "1. FC Union Berlin",
+    "team2": "Hamburger SV"
+   }
+  ],
+  "Brasileirão Série A": [
+   {
+    "round": "Matchday 21",
+    "date": "2026-07-29",
+    "team1": "Chapecoense AF",
+    "team2": "CR Vasco da Gama",
+    "status": "postponed"
+   },
+   {
+    "round": "Matchday 1",
+    "date": "2026-01-28",
+    "time": "19:00",
+    "team1": "CA Mineiro",
+    "team2": "SE Palmeiras",
+    "score": {
+     "ht": [
+      1,
+      1
+     ],
+     "ft": [
+      2,
+      2
+     ]
+    }
+   }
+  ]
+ },
+ "thesportsdb": {
+  "UEFA Europa League": [
+   {
+    "idEvent": "2272310",
+    "idLeague": "4481",
+    "strLeague": "UEFA Europa League",
+    "strHomeTeam": "Sabah FC",
+    "strAwayTeam": "Celje",
+    "idHomeTeam": "138341",
+    "idAwayTeam": "134318",
+    "intRound": "400",
+    "intHomeScore": "2",
+    "intAwayScore": "3",
+    "strTimestamp": "2025-07-10T16:00:00",
+    "dateEvent": "2025-07-10",
+    "strTime": "16:00:00",
+    "strTimeLocal": "20:00:00",
+    "strPostponed": "no",
+    "strStatus": "FT"
+   },
+   {
+    "idEvent": "2272324",
+    "idLeague": "4481",
+    "strLeague": "UEFA Europa League",
+    "strHomeTeam": "Celje",
+    "strAwayTeam": "Sabah FC",
+    "idHomeTeam": "134318",
+    "idAwayTeam": "138341",
+    "intRound": "400",
+    "intHomeScore": "3",
+    "intAwayScore": "3",
+    "strTimestamp": "2025-07-17T18:00:00",
+    "dateEvent": "2025-07-17",
+    "strTime": "18:00:00",
+    "strTimeLocal": "20:00:00",
+    "strPostponed": "no",
+    "strStatus": "AET"
+   },
+   {
+    "idEvent": "2272323",
+    "idLeague": "4481",
+    "strLeague": "UEFA Europa League",
+    "strHomeTeam": "Hapoel Be'er Sheva",
+    "strAwayTeam": "Levski Sofia",
+    "idHomeTeam": "134799",
+    "idAwayTeam": "134085",
+    "intRound": "400",
+    "intHomeScore": "0",
+    "intAwayScore": "0",
+    "strTimestamp": "2025-07-17T18:00:00",
+    "dateEvent": "2025-07-17",
+    "strTime": "18:00:00",
+    "strTimeLocal": "20:00:00",
+    "strPostponed": "no",
+    "strStatus": "PEN"
+   }
+  ],
+  "FIFA World Cup": [
+   {
+    "idEvent": "2391728",
+    "idLeague": "4429",
+    "strLeague": "FIFA World Cup",
+    "strHomeTeam": "Mexico",
+    "strAwayTeam": "South Africa",
+    "idHomeTeam": "134497",
+    "idAwayTeam": "136482",
+    "intRound": "1",
+    "intHomeScore": "2",
+    "intAwayScore": "0",
+    "strTimestamp": "2026-06-11T19:00:00",
+    "dateEvent": "2026-06-11",
+    "strTime": "19:00:00",
+    "strTimeLocal": "13:00:00",
+    "strPostponed": "no",
+    "strStatus": "FT"
+   }
+  ]
+ }
+}

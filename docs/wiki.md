@@ -199,7 +199,7 @@ To prevent unnecessary external HTTP requests:
 * `/`, `/bracket`, `/calendar` and `/recommended` return 200.
 * `/api/fixtures`, `/api/fixtures/recommended`, `/api/fixtures/calendar` and `/api/competitions` return 200 and valid JSON.
 * The feed embedded in `/` is not empty while a tournament is active.
-* No match in the Today, Tomorrow and This week lists or in the recommended list is still Scheduled more than 4 hours after kickoff. The feed in `/` is left out: it also holds the last 14 days, where a postponed match stays Scheduled.
+* No match in the Today, Tomorrow and This week lists or in the recommended list is still Scheduled more than 4 hours after kickoff. The feed in `/` is left out: it also holds the last 14 days, where a match may still lack its result.
 
 Failing checks are retried for 3 minutes, because a deploy may still be starting.
 

@@ -170,7 +170,7 @@ class Fixture(Base):
     away_team_id = Column(Integer, ForeignKey("teams.id", ondelete="CASCADE"), nullable=True, index=True)
     date_utc = Column(DateTime, nullable=False, index=True)
     stage = Column(String, nullable=False) # Group Stage, Round of 16, etc.
-    status = Column(String, default="Scheduled") # Scheduled, Live, Finished
+    status = Column(String, default="Scheduled") # Scheduled, Live, Finished, Postponed, Suspended, Cancelled
     home_score = Column(Integer, nullable=True)
     away_score = Column(Integer, nullable=True)
     matchday_number = Column(Integer, nullable=True)  # Game Week number

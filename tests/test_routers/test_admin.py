@@ -8,7 +8,7 @@ import pytest
 from backend import database
 from backend.database import Fixture
 from backend.routers import api_admin
-from backend.services.providers.highlightly import HighlightlyProvider
+from backend.services.providers.highlightly import HighlightlyProvider, normalize_match
 from tests import factories
 
 
@@ -195,7 +195,7 @@ def test_background_live_update_writes_the_score(client, match_in_play, monkeypa
         "awayTeam": {"id": 2, "name": "Chelsea"},
         "state": {"description": "Second half", "score": {"current": "2-1"}},
     }
-    monkeypatch.setattr(HighlightlyProvider, "fetch_matches_by_date", lambda self, date, league_name=None: [row])
+    monkeypatch.setattr(HighlightlyProvider, "fetch_matches_by_date", lambda self, date, league_name=None: [normalize_match(row)])
 
     response = client.post(f"/api/admin/update-live?{flag}=true", headers=ADMIN)
 

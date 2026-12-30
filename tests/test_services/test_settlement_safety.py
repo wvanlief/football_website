@@ -12,10 +12,11 @@ from pathlib import Path
 from backend.database import Competition, Fixture, Team, Tournament
 from backend.services.ingestion.fixture_upserter import FixtureUpserter
 from backend.services.lifecycle import finish_fixture
-from backend.services.providers.football_data import apply_matches_to_existing_fixtures
+from backend.services.providers.football_data import apply_matches_to_existing_fixtures, normalize_match
 from backend.services.seeder import seed
 from backend.services.standings import recalculate_team_streaks
 from backend.services.updater import _write_live_score
+from tests.factories import reported_match
 
 KICKOFF = datetime(2026, 9, 12, 14, 0, tzinfo=timezone.utc)
 WC_JSON = Path("backend/data/world_cup_2026.json")
@@ -58,16 +59,10 @@ def _fixture(db, tourney, home, away, *, kickoff=KICKOFF, status="Scheduled",
 
 def _payload(api_id, home, away, *, status="Finished", home_score=None, away_score=None,
              kickoff=KICKOFF):
-    return {
-        "api_id": api_id,
-        "home_team": home,
-        "away_team": away,
-        "date_utc": kickoff,
-        "stage": "Regular Season",
-        "status": status,
-        "home_score": home_score,
-        "away_score": away_score,
-    }
+    return reported_match(
+        api_id, home, away, kickoff,
+        stage="Regular Season", status=status, home_score=home_score, away_score=away_score,
+    )
 
 
 def _streaks(db, team):
@@ -76,14 +71,14 @@ def _streaks(db, team):
 
 
 def _fd_match(match_id, home, away, home_goals, away_goals, kickoff=KICKOFF):
-    return {
+    return normalize_match({
         "id": match_id,
         "utcDate": kickoff.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "status": "FINISHED",
         "homeTeam": {"name": home.name},
         "awayTeam": {"name": away.name},
         "score": {"fullTime": {"home": home_goals, "away": away_goals}},
-    }
+    })
 
 
 # --- A Finished status without a score must not abort the batch -------------

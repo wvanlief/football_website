@@ -13,14 +13,12 @@ from backend.scoring import get_regional_baseline_elo, is_hot_list_eligible
 from backend.services.elo import AUTO_APPROVE_CONFIDENCE, fuzzy_match_team, review_elo_matches
 from backend.services.ingestion import team_resolver
 from backend.services.ingestion.club_country import country_of, origin_of
+from backend.services.ingestion.fixture_upserter import FixtureUpserter
 from backend.services.ingestion.normalizer import NameNormalizer
 from backend.services.ingestion.team_resolver import TeamResolver
 from backend.services.odds import update_odds_from_api
-from backend.services.providers.football_api import FootballApiProvider
+from backend.services.providers import football_api, football_data, highlightly, openfootball, thesportsdb
 from backend.services.providers.football_data import FootballDataProvider
-from backend.services.providers.highlightly import HighlightlyProvider
-from backend.services.providers.openfootball import OpenFootballProvider
-from backend.services.providers.thesportsdb import TheSportsDBProvider
 from backend.services.seeder import DEFAULT_LEAGUES_TO_SEED, fetch_and_seed_teams
 from tests.factories import cup, fixture, league, tournament
 
@@ -83,40 +81,41 @@ def test_liverpool_of_montevideo_is_not_liverpool(db_session, capsys):
     assert again.id == english.id
 
 
-def _payloads():
+def _matches():
     kickoff = "2026-08-12T19:00:00+00:00"
     names = {"home": "Liverpool FC", "away": "Racing Club"}
     return [
-        (FootballDataProvider, {
+        football_data.normalize_match({
             "id": 1, "utcDate": kickoff, "homeTeam": {"id": 11, "name": names["home"]},
             "awayTeam": {"id": 12, "name": names["away"]},
         }),
-        (FootballApiProvider, {
+        football_api.normalize_match({
             "fixture": {"id": 1, "date": kickoff, "status": {"short": "NS"}},
             "teams": {"home": {"id": 11, "name": names["home"]}, "away": {"id": 12, "name": names["away"]}},
         }),
-        (HighlightlyProvider, {
+        highlightly.normalize_match({
             "id": 1, "date": kickoff, "homeTeam": {"id": 11, "name": names["home"]},
             "awayTeam": {"id": 12, "name": names["away"]},
         }),
-        (OpenFootballProvider, {"date": "2026-08-12", "team1": names["home"], "team2": names["away"]}),
-        (TheSportsDBProvider, {
+        openfootball.normalize_match(
+            {"date": "2026-08-12", "team1": names["home"], "team2": names["away"]}, "Premier League"),
+        thesportsdb.normalize_match({
             "idEvent": "1", "strTimestamp": "2026-08-12T19:00:00", "strHomeTeam": names["home"],
             "strAwayTeam": names["away"], "idHomeTeam": "11", "idAwayTeam": "12",
-        }),
+        }, "Copa Libertadores"),
     ]
 
 
-@pytest.mark.parametrize("provider,item", _payloads())
-def test_every_provider_says_which_tournament_the_club_plays_in(db_session, provider, item):
+@pytest.mark.parametrize("match", _matches(), ids=lambda match: match.provider)
+def test_every_provider_says_which_tournament_the_club_plays_in(db_session, match):
     english = club(db_session, "Liverpool", "LIV", elo=1925)
     plays_in(db_session, league(db_session, "Premier League"), english)
     libertadores = tournament(db_session, cup(db_session, "Copa Libertadores"))
 
-    payload = provider().normalize_fixture_payload(db_session, item, libertadores.id, "Cup")
+    row, _created = FixtureUpserter().upsert_fixture(db_session, libertadores, match)
 
-    assert payload["home_team"].name == "Liverpool FC"
-    assert payload["home_team"].id != english.id
+    assert row.home_team.name == "Liverpool FC"
+    assert row.home_team_id != english.id
 
 
 def test_an_abbreviated_club_code_is_not_a_country(db_session):
@@ -154,11 +153,11 @@ def test_an_ambiguous_club_is_neither_linked_nor_created(db_session, capsys):
         TeamResolver().resolve(db_session, "highlightly", "Union", external_id=77, tournament_id=cup_row.id)
     assert "'Union SC'" in str(refusal.value) and "'AC Union'" in str(refusal.value)
 
-    payload = HighlightlyProvider().normalize_fixture_payload(db_session, {
+    match = highlightly.normalize_match({
         "id": 5, "date": "2026-09-17T19:00:00Z",
         "homeTeam": {"id": 77, "name": "Union"}, "awayTeam": {"id": 78, "name": "Union SC"},
-    }, cup_row.id)
-    assert payload is None
+    })
+    assert FixtureUpserter().upsert_fixture(db_session, cup_row, match) == (None, False)
     assert "match skipped, 'Union' can be" in capsys.readouterr().out
     assert linked_club(db_session, "highlightly", 77) is None
     assert {team.id for team in db_session.query(Team)} == {first.id, second.id}

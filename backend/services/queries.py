@@ -27,6 +27,7 @@ from backend.services.enrichment import (
     group_enriched_fixtures,
     localize_fixture_display,
 )
+from backend.services.ingestion.normalized_match import STOPPED_STATUSES
 from backend.services.knockout import resolve_placeholder_name
 from backend.services.simulation import get_probabilities
 from backend.services.standings import (
@@ -191,6 +192,8 @@ def get_recommended_fixtures(db: Session, tz_str: str, tournament_id: int = None
                 now_utc = now_utc.replace(tzinfo=timezone.utc)
             future_cached = []
             for f in all_cached:
+                if f.get("status") in STOPPED_STATUSES:
+                    continue
                 dt_str = f.get("date")
                 if dt_str:
                     try:

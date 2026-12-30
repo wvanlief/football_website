@@ -194,7 +194,7 @@ def _join_copies(db: Session, rows: list[Fixture]) -> str:
         for field in fields:
             if getattr(kept, field) is None:
                 setattr(kept, field, getattr(other, field))
-        # Some providers call every match "League Phase", so a named round is the better label.
+        # Some providers called every match "League Phase", so a named round is the better label.
         if kept.stage in ROUND_ROBIN_STAGES and other.stage not in ROUND_ROBIN_STAGES:
             kept.stage = other.stage
 

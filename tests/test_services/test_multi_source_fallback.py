@@ -1,12 +1,13 @@
 from unittest.mock import patch
 from backend.services.ingestion.engine import seed_competition
 from backend.database import Competition, Tournament, Fixture
+from backend.services.providers import football_data, openfootball, thesportsdb
 
 
 @patch("backend.services.providers.football_data.FootballDataProvider.fetch_fixtures")
 def test_seed_competition_primary_football_data(mock_fd_fetch, db_session):
     mock_fd_fetch.return_value = [
-        {
+        football_data.normalize_match({
             "id": 5001,
             "utcDate": "2026-08-22T14:00:00Z",
             "status": "SCHEDULED",
@@ -14,7 +15,7 @@ def test_seed_competition_primary_football_data(mock_fd_fetch, db_session):
             "stage": "REGULAR_SEASON",
             "homeTeam": {"id": 57, "name": "Arsenal FC", "shortName": "Arsenal"},
             "awayTeam": {"id": 66, "name": "Manchester United FC", "shortName": "Man United"}
-        }
+        })
     ]
 
     seed_competition(
@@ -45,13 +46,13 @@ def test_seed_competition_primary_football_data(mock_fd_fetch, db_session):
 def test_seed_competition_failover_to_openfootball(mock_fd_fetch, mock_of_fetch, db_session):
     mock_fd_fetch.return_value = []
     mock_of_fetch.return_value = [
-        {
+        openfootball.normalize_match({
             "round": "Matchday 1",
             "date": "2026-08-22",
             "time": "14:00",
             "team1": "Arsenal FC",
             "team2": "Chelsea FC",
-        }
+        }, "Premier League")
     ]
 
     seed_competition(
@@ -89,7 +90,7 @@ def test_seed_competition_failover_to_thesportsdb(
     mock_of_fetch.return_value = []
     mock_hl_fetch.return_value = []
     mock_tsdb_fetch.return_value = [
-        {
+        thesportsdb.normalize_match({
             "idEvent": "2272310",
             "idLeague": "4481",
             "strHomeTeam": "Roma",
@@ -104,7 +105,7 @@ def test_seed_competition_failover_to_thesportsdb(
             "strTime": "19:00:00",
             "strPostponed": "no",
             "strStatus": "Not Started",
-        }
+        }, "UEFA Europa League")
     ]
 
     seed_competition(

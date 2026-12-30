@@ -12,6 +12,9 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.database import Fixture, Tournament
+from backend.services.ingestion.normalized_match import (
+    ROUND_ROBIN_STAGES, default_stage, read_round,
+)
 
 
 # Highest first, in the order of the season fallback chain (CONTEXT.md, Stamp).
@@ -41,7 +44,7 @@ def _stamp_rank(api_id: str) -> int:
     return len(STAMP_PRIORITY)
 
 
-def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+def as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     if dt is None:
         return None
     if dt.tzinfo is None:
@@ -49,23 +52,29 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.astimezone(timezone.utc)
 
 
-# Round-robin stages, the same three labels standings count as table stages.
-ROUND_ROBIN_STAGES = frozenset({"Group Stage", "Regular Season", "League Phase"})
+def _stored_stage(fixture: Fixture, pure_cup: bool) -> Optional[str]:
+    """The stage of a stored row in today's words, or None when its label says nothing.
+
+    Rows keep spellings from earlier providers ("Group Stage - 3", "Quarter-finals").
+    In a cup without a table, "Regular Season" stood for a round nobody named.
+    """
+    stage = read_round(fixture.stage).stage or fixture.stage
+    return None if pure_cup and stage == "Regular Season" else stage
 
 
-def _lone_row_fits_stage(candidate: Fixture, stage: Optional[str]) -> bool:
+def _lone_row_fits_stage(stored: Optional[str], stage: Optional[str]) -> bool:
     """Can the only home/away row in a tournament stand for a match in ``stage``?
 
     A pairing meets twice in one tournament only after a round-robin meeting:
     a league-phase or group pairing can meet again in a knockout round. A lone
-    round-robin row in another stage is therefore a different match unless the
+    round-robin row is therefore a different match than a knockout one, unless the
     kickoff window says otherwise. After a qualifying or knockout meeting one
     side is out, so a lone row there is the same match under a drifted label.
     A missing stage on either side cannot rule the row out.
     """
-    if not stage or not candidate.stage or candidate.stage == stage:
+    if not stage or not stored or stored == stage:
         return True
-    return candidate.stage not in ROUND_ROBIN_STAGES
+    return stored not in ROUND_ROBIN_STAGES or stage in ROUND_ROBIN_STAGES
 
 
 def find_existing_fixture(
@@ -106,12 +115,14 @@ def find_existing_fixture(
         Fixture.away_team_id == away_team.id,
     ).all()
 
+    pure_cup = default_stage(tournament.competition) not in ROUND_ROBIN_STAGES
+
     # One pairing in this tournament is the official row, even when the
     # provider match id changed or another source already stamped it, unless
     # a rematch is possible: a lone league-phase or group row is not a knockout
     # match, and only the kickoff window below can match it across stages.
     # Multiple legs stay on ±12h after dropping other same-provider stamps.
-    if len(pairing) == 1 and _lone_row_fits_stage(pairing[0], stage):
+    if len(pairing) == 1 and _lone_row_fits_stage(_stored_stage(pairing[0], pure_cup), stage):
         return pairing[0]
 
     provider_prefix = api_id.split("_", 1)[0] + "_" if api_id and "_" in api_id else None
@@ -124,24 +135,24 @@ def find_existing_fixture(
                      and str(candidate.api_id).startswith(provider_prefix))
         ]
 
-    if len(pairing) == 1 and _lone_row_fits_stage(pairing[0], stage):
+    if len(pairing) == 1 and _lone_row_fits_stage(_stored_stage(pairing[0], pure_cup), stage):
         return pairing[0]
 
     provider_stamp = bool(api_id) and str(api_id).startswith(STAMP_PRIORITY)
 
-    kickoff = _as_utc(date_utc)
+    kickoff = as_utc(date_utc)
     near = [
         candidate for candidate in pairing
         if kickoff is not None and candidate.date_utc is not None
-        and abs(_as_utc(candidate.date_utc) - kickoff) <= timedelta(hours=12)
+        and abs(as_utc(candidate.date_utc) - kickoff) <= timedelta(hours=12)
     ]
-    # Kickoff before stage: Highlightly labels every Europa and Conference League
-    # match "League Phase", so for a knockout rematch the stage names the wrong row.
+    # Kickoff before stage: every Europa and Conference League row that came from
+    # Highlightly was stored as "League Phase", so the stage can name the wrong row.
     if provider_stamp and len(near) == 1:
         return near[0]
 
     if stage:
-        staged = [candidate for candidate in pairing if candidate.stage == stage]
+        staged = [candidate for candidate in pairing if _stored_stage(candidate, pure_cup) == stage]
         if len(staged) == 1:
             return staged[0]
 

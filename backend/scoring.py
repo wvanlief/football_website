@@ -407,7 +407,9 @@ def _compute_watchability(
 
         if fixture.stage != "Group Stage":
             narrative_score = stage_score
-            reasons.append(f"High stakes: {comp_prefix}{fixture.stage} knockout match (winner takes all).")
+            # "Knockout Round" is a cup match whose provider does not name the round.
+            round_name = "" if fixture.stage == "Knockout Round" else f"{fixture.stage} "
+            reasons.append(f"High stakes: {comp_prefix}{round_name}knockout match (winner takes all).")
         else:
             # Dynamic stakes calculation for Group Stage based on qualification probabilities
             probs = get_simulation_probabilities(fixture.tournament_id)

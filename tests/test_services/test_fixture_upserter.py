@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from backend.database import Competition, Tournament, Fixture, FixtureOdds, TournamentTeam, Team
 from backend.services.ingestion.fixture_upserter import FixtureUpserter
-from tests.factories import FROZEN_NOW, fixture, league, team, tournament
+from tests.factories import FROZEN_NOW, fixture, league, reported_match, team, tournament
 
 
 def test_upsert_creates_new_fixture(db_session):
@@ -18,14 +18,7 @@ def test_upsert_creates_new_fixture(db_session):
     upserter = FixtureUpserter()
     now_utc = datetime.now(timezone.utc)
 
-    payload = {
-        "api_id": "api_1001",
-        "home_team_name": "Arsenal",
-        "away_team_name": "Chelsea",
-        "date_utc": now_utc,
-        "stage": "Regular Season",
-        "status": "Scheduled"
-    }
+    payload = reported_match("api_1001", "Arsenal", "Chelsea", now_utc, stage="Regular Season")
 
     fixture, is_created = upserter.upsert_fixture(db_session, tourney, payload)
     db_session.commit()
@@ -55,29 +48,16 @@ def test_upsert_updates_existing_fixture(db_session):
     upserter = FixtureUpserter()
     now_utc = datetime.now(timezone.utc)
 
-    payload = {
-        "api_id": "api_2001",
-        "home_team_name": "Real Madrid",
-        "away_team_name": "Barcelona",
-        "date_utc": now_utc,
-        "stage": "Regular Season",
-        "status": "Scheduled"
-    }
+    payload = reported_match("api_2001", "Real Madrid", "Barcelona", now_utc, stage="Regular Season")
 
     f1, is_created1 = upserter.upsert_fixture(db_session, tourney, payload)
     db_session.commit()
     assert is_created1 is True
 
-    updated_payload = {
-        "api_id": "api_2001",
-        "home_team_name": "Real Madrid",
-        "away_team_name": "Barcelona",
-        "date_utc": now_utc,
-        "stage": "Regular Season",
-        "status": "Finished",
-        "home_score": 3,
-        "away_score": 1
-    }
+    updated_payload = reported_match(
+        "api_2001", "Real Madrid", "Barcelona", now_utc,
+        stage="Regular Season", status="Finished", home_score=3, away_score=1,
+    )
 
     f2, is_created2 = upserter.upsert_fixture(db_session, tourney, updated_payload)
     db_session.commit()
@@ -103,14 +83,7 @@ def test_odds_date_deduplication(db_session):
     upserter = FixtureUpserter()
     now_utc = datetime.now(timezone.utc)
 
-    payload = {
-        "api_id": "api_3001",
-        "home_team_name": "Juventus",
-        "away_team_name": "Inter Milan",
-        "date_utc": now_utc,
-        "stage": "Regular Season",
-        "status": "Scheduled"
-    }
+    payload = reported_match("api_3001", "Juventus", "Inter Milan", now_utc, stage="Regular Season")
 
     fixture, _ = upserter.upsert_fixture(db_session, tourney, payload)
     db_session.commit()
@@ -152,15 +125,10 @@ def test_upsert_stamps_unique_pairing_without_changing_teams(db_session):
     fixture, created = upserter.upsert_fixture(
         db_session,
         tourney,
-        {
-            "api_id": "fd_9002",
-            "home_team": home,
-            "away_team": away,
-            "date_utc": datetime(2026, 9, 9, 19, 0, tzinfo=timezone.utc),
-            "stage": "League Phase",
-            "matchday_number": 1,
-            "status": "Scheduled",
-        },
+        reported_match(
+            "fd_9002", home, away, datetime(2026, 9, 9, 19, 0, tzinfo=timezone.utc),
+            stage="League Phase", matchday=1,
+        ),
         competition=comp,
     )
     db_session.commit()
@@ -221,15 +189,10 @@ def test_upsert_does_not_change_home_or_away_on_existing_row(db_session):
     fixture, created = upserter.upsert_fixture(
         db_session,
         tourney,
-        {
-            "api_id": "fd_9002",
-            "home_team": other,
-            "away_team": home,
-            "date_utc": datetime(2026, 9, 9, 19, 0, tzinfo=timezone.utc),
-            "stage": "League Phase",
-            "matchday_number": 1,
-            "status": "Scheduled",
-        },
+        reported_match(
+            "fd_9002", other, home, datetime(2026, 9, 9, 19, 0, tzinfo=timezone.utc),
+            stage="League Phase", matchday=1,
+        ),
         competition=comp,
     )
     db_session.commit()
@@ -272,14 +235,10 @@ def test_unique_pairing_updates_when_kickoff_and_stage_drift(db_session):
     fixture, created = FixtureUpserter().upsert_fixture(
         db_session,
         tourney,
-        {
-            "api_id": "fd_88001",
-            "home_team": home,
-            "away_team": away,
-            "date_utc": datetime(2026, 9, 24, 19, 0, tzinfo=timezone.utc),
-            "stage": "League Phase",
-            "status": "Scheduled",
-        },
+        reported_match(
+            "fd_88001", home, away, datetime(2026, 9, 24, 19, 0, tzinfo=timezone.utc),
+            stage="League Phase",
+        ),
         competition=comp,
     )
     db_session.commit()
@@ -330,15 +289,10 @@ def test_knockout_rematch_inserts_beside_the_league_phase_row(db_session):
     db_session.add(league_row)
     db_session.commit()
 
-    knockout_payload = {
-        "api_id": "fd_200",
-        "home_team": home,
-        "away_team": away,
-        "date_utc": datetime(2027, 3, 10, 20, 0, tzinfo=timezone.utc),
-        "stage": "Round of 16",
-        "matchday_number": None,
-        "status": "Scheduled",
-    }
+    knockout_payload = reported_match(
+        "fd_200", home, away, datetime(2027, 3, 10, 20, 0, tzinfo=timezone.utc),
+        stage="Round of 16",
+    )
     knockout, created = FixtureUpserter().upsert_fixture(
         db_session, tourney, knockout_payload, competition=comp
     )
@@ -408,14 +362,10 @@ def test_multiple_legs_outside_window_insert_a_second_row(db_session):
     _, created = FixtureUpserter().upsert_fixture(
         db_session,
         tourney,
-        {
-            "api_id": "fd_3",
-            "home_team": home,
-            "away_team": away,
-            "date_utc": datetime(2026, 11, 5, 20, 0, tzinfo=timezone.utc),
-            "stage": "League Phase",
-            "status": "Scheduled",
-        },
+        reported_match(
+            "fd_3", home, away, datetime(2026, 11, 5, 20, 0, tzinfo=timezone.utc),
+            stage="League Phase",
+        ),
         competition=comp,
     )
     db_session.commit()
@@ -442,12 +392,10 @@ def test_unique_pairing_updates_when_same_provider_id_changes(db_session, stamp)
 
     incoming = stamp.replace("_1", "_2")
     new_kickoff = datetime(2026, 9, 25, 20, tzinfo=timezone.utc)
-    fixture, created = FixtureUpserter().upsert_fixture(db_session, tourney, {
-        "api_id": incoming,
-        "home_team": home, "away_team": away,
-        "date_utc": new_kickoff,
-        "stage": "League Phase", "status": "Scheduled",
-    }, competition=comp)
+    fixture, created = FixtureUpserter().upsert_fixture(db_session, tourney, reported_match(
+        incoming, home, away, new_kickoff,
+        stage="League Phase",
+    ), competition=comp)
 
     db_session.refresh(original)
     assert created is False
@@ -475,11 +423,10 @@ def test_unique_pairing_can_match_another_provider_stamp(db_session):
     db_session.add(original)
     db_session.commit()
 
-    fixture, created = FixtureUpserter().upsert_fixture(db_session, tourney, {
-        "api_id": "hl_2", "home_team": home, "away_team": away,
-        "date_utc": datetime(2026, 9, 25, 20, tzinfo=timezone.utc),
-        "stage": "League Phase", "status": "Scheduled",
-    }, competition=comp)
+    fixture, created = FixtureUpserter().upsert_fixture(db_session, tourney, reported_match(
+        "hl_2", home, away, datetime(2026, 9, 25, 20, tzinfo=timezone.utc),
+        stage="League Phase",
+    ), competition=comp)
 
     db_session.refresh(original)
     assert created is False
@@ -528,10 +475,7 @@ def _stamped_rows(db, name, legs):
 
 
 def _payload(clubs, home, away, api_id, when, stage):
-    return {
-        "api_id": api_id, "home_team": clubs[home], "away_team": clubs[away],
-        "date_utc": when, "stage": stage, "status": "Scheduled",
-    }
+    return reported_match(api_id, clubs[home], clubs[away], when, stage=stage)
 
 
 def test_lower_priority_provider_updates_the_row_but_not_its_stamp(db_session):

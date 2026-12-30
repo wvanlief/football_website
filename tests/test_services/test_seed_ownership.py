@@ -11,14 +11,15 @@ from backend.services.ingestion.engine import IngestionEngine
 from backend.services.ingestion.fixture_upserter import FixtureUpserter
 from backend.services.ingestion.preflight import IngestionAborted
 from backend.services.ingestion.season import is_outside_season
-from backend.services.providers.football_data import FootballDataProvider
+from backend.services.providers.football_data import FootballDataProvider, normalize_match
+from tests.factories import reported_match
 
 
 def _match(match_id, kickoff, home="Arsenal", away="Chelsea"):
-    return {
+    return normalize_match({
         "id": match_id, "utcDate": kickoff, "status": "TIMED", "stage": "REGULAR_SEASON", "matchday": 1,
         "homeTeam": {"id": f"{home}-id", "name": home}, "awayTeam": {"id": f"{away}-id", "name": away},
-    }
+    })
 
 
 @pytest.fixture
@@ -186,7 +187,7 @@ def test_seed_all_does_not_commit_an_aborted_seed_with_the_next_one(db_session, 
 
 
 def test_an_aborted_seed_forgets_the_league_id_the_fetch_linked(db_session, provider, monkeypatch):
-    """The TheSportsDB fetch stores its league id before the pre-flight check runs."""
+    """The TheSportsDB fetch looks its league id up before the pre-flight check runs."""
     _league_that_will_abort(db_session, provider)
     provider["matches"] = []
     engine = IngestionEngine()
@@ -261,7 +262,7 @@ def test_a_new_competition_is_fetched_with_its_catalog_id(db_session, provider, 
     asked = []
     monkeypatch.setattr(engine.openfootball_provider, "fetch_fixtures", lambda *args: [])
     monkeypatch.setattr(engine.football_api_provider, "fetch_fixtures",
-                        lambda *args, league_id=None: asked.append(league_id))
+                        lambda name, season, league_id: asked.append(league_id))
     monkeypatch.setattr(engine.highlightly_provider, "fetch_fixtures", lambda *args: [])
     monkeypatch.setattr(engine.tsdb_provider, "fetch_fixtures", lambda *args, **kwargs: [])
 
@@ -308,8 +309,7 @@ def test_a_stored_match_is_not_moved_out_of_its_season(db_session):
     db_session.commit()
 
     FixtureUpserter().upsert_fixtures(db_session, tournament, [
-        {"api_id": "fd_1", "date_utc": datetime(2026, 8, 21, tzinfo=timezone.utc)},
-        {"api_id": "fd_1", "date_utc": None},  # Stored at the current time, which is after this season.
+        reported_match("fd_1", "Arsenal", "Chelsea", datetime(2026, 8, 21, tzinfo=timezone.utc)),
     ])
 
     assert db_session.query(Fixture).one().date_utc == kickoff

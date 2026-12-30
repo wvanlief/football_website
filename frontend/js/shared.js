@@ -146,6 +146,16 @@ function localizeFixtureDisplay(match, timeZone) {
     }
 }
 
+/** A match that was called off or broken off: it has no result and is not upcoming. */
+function isStopped(match) {
+    return ['Postponed', 'Suspended', 'Cancelled'].includes(match.status);
+}
+
+/** What a card shows in place of a score: the kickoff time, or why there is none. */
+function kickoffText(match) {
+    return isStopped(match) ? match.status : match.formatted_time;
+}
+
 /**
  * Watchability Tier Classification Helpers
  */
@@ -261,7 +271,7 @@ async function openMatchDetails(matchOrId, currentTz = null) {
     const awayFlag = getFlagUrl(match.away_team);
     const stageStr = match.stage || '';
     const dateStr = match.formatted_date || (match.formatted_time ? `${match.formatted_time}` : '');
-    const headerSub = [stageStr, dateStr].filter(Boolean).join(' &bull; ');
+    const headerSub = [stageStr, dateStr, isStopped(match) ? match.status : ''].filter(Boolean).join(' &bull; ');
 
     const compScore = match.watchability ? match.watchability.competitiveness : 50;
     const oddsScore = match.watchability ? match.watchability.odds : 50;

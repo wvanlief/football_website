@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from backend.database import Fixture, Tournament
 from backend.services.ingestion.fixture_identity import unstamped_clause
+from backend.services.ingestion.normalized_match import STOPPED_STATUSES
 
 T = TypeVar("T")
 
@@ -152,7 +153,10 @@ def recommended_fixtures(
     base_q = base_q.filter(Fixture.tournament_id.in_(target_ids))
     base_q = base_q.filter(scheduled_unstamped_clause(db, target_ids))
 
-    candidates = base_q.filter(Fixture.watchability_score.isnot(None)).all()
+    candidates = base_q.filter(
+        Fixture.watchability_score.isnot(None),
+        Fixture.status.notin_(STOPPED_STATUSES),
+    ).all()
     return select_recommended(
         candidates,
         lambda row: row.watchability_score or 0,

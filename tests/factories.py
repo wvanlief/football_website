@@ -6,6 +6,7 @@ grouping so the window does not move at midnight or across a DST change.
 from datetime import datetime, timedelta, timezone
 
 from backend.database import Competition, Fixture, Team, Tournament, TournamentTeam
+from backend.services.ingestion.normalized_match import Club, NormalizedMatch
 
 FROZEN_NOW = datetime(2026, 6, 15, 12, 0, tzinfo=timezone.utc)
 
@@ -92,6 +93,17 @@ def fixture(
     db.add(row)
     db.flush()
     return row
+
+
+def reported_match(api_id, home, away, kickoff, *, provider=None, **fields):
+    """A match as a provider reports it. A club is a ``Club``, a ``Team`` or a name."""
+    def club(value):
+        return value if isinstance(value, Club) else Club(getattr(value, "name", value))
+
+    return NormalizedMatch(
+        api_id=api_id, provider=provider or api_id.split("_")[0], kickoff=kickoff,
+        home=club(home), away=club(away), **fields,
+    )
 
 
 def kickoff(days=0, *, hour=15, minute=0, base=None):

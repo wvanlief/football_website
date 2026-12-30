@@ -1,8 +1,8 @@
-from functools import wraps
-from typing import Optional
+from typing import Optional, Sequence
 from sqlalchemy.orm import Session
 from backend.database import Fixture, Team, Tournament
 from backend.crud.mapping import get_team_by_external_id, link_team_external_id
+from backend.services.ingestion.normalized_match import Club
 from backend.services.ingestion.club_country import Origin, competitions_of, country_of, origin_of
 from backend.services.ingestion.normalizer import NameNormalizer
 
@@ -22,16 +22,9 @@ class AmbiguousClub(Exception):
     """Several stored clubs fit a name and nothing tells them apart. Nothing was linked or created."""
 
 
-def skip_ambiguous_clubs(normalize):
-    """Wrap a provider's ``normalize_fixture_payload``: a match with an ambiguous club is left out."""
-    @wraps(normalize)
-    def wrapper(*args, **kwargs):
-        try:
-            return normalize(*args, **kwargs)
-        except AmbiguousClub as refusal:
-            print(f"Team matching: match skipped, {refusal}")
-            return None
-    return wrapper
+def _spellings(club: Club) -> list[str]:
+    names = (name.strip() for name in (club.name, *club.alternate_names) if name)
+    return list(dict.fromkeys(name for name in names if name))
 
 
 class TeamResolver:
@@ -66,42 +59,72 @@ class TeamResolver:
         name that plays elsewhere is another club, so a new one is created.
         Raises ``AmbiguousClub`` when several stored clubs still fit.
         """
-        if not raw_name or is_placeholder(raw_name):
+        club = Club(raw_name, external_id, tuple(alt_names or ()), country_code, logo_url)
+        found = self._look_up(db, provider_name, club, team_type, api_id, tournament_id)
+        return self._link_or_create(
+            db, provider_name, club, found, team_type, api_id, default_elo=default_elo, elo_source=elo_source
+        )
+
+    def resolve_clubs(
+        self,
+        db: Session,
+        provider_name: str,
+        clubs: Sequence[Club],
+        team_type: str = "Club",
+        tournament_id: Optional[int] = None,
+    ) -> list[Optional[Team]]:
+        """Resolve the clubs of one match together.
+
+        All of them are looked up first, so when one raises ``AmbiguousClub``
+        the other was not linked or created either.
+        """
+        found = [self._look_up(db, provider_name, club, team_type, None, tournament_id) for club in clubs]
+        return [
+            self._link_or_create(db, provider_name, club, team, team_type, None)
+            for club, team in zip(clubs, found)
+        ]
+
+    def _look_up(
+        self, db: Session, provider_name: str, club: Club, team_type: str,
+        api_id: Optional[int], tournament_id: Optional[int],
+    ) -> tuple[Optional[Team], bool]:
+        """The stored team for a provider's club, and whether its id is linked already. Writes nothing."""
+        if not club.name or is_placeholder(club.name):
+            return None, False
+        if provider_name and club.external_id is not None and str(club.external_id) != "0":
+            mapped_team = get_team_by_external_id(db, provider_name=provider_name, external_id=club.external_id)
+            if mapped_team:
+                return mapped_team, True
+        if provider_name != "football_api":
+            api_id = None
+        return self._find_existing(db, _spellings(club), team_type, api_id, club.country_code, tournament_id), False
+
+    def _link_or_create(
+        self, db: Session, provider_name: str, club: Club, found: tuple[Optional[Team], bool], team_type: str,
+        api_id: Optional[int], default_elo: int = 1500, elo_source: Optional[str] = None,
+    ) -> Optional[Team]:
+        if not club.name or is_placeholder(club.name):
             return None
         if provider_name != "football_api":
             api_id = None  # Team.api_id holds API-Football ids, and crests are built from it.
-
-        # 1. Check ExternalTeamMapping
-        if provider_name and external_id is not None and str(external_id) != "0":
-            mapped_team = get_team_by_external_id(db, provider_name=provider_name, external_id=external_id)
-            if mapped_team:
-                if logo_url and not mapped_team.logo_url:
-                    mapped_team.logo_url = logo_url
-                    db.flush()
-                return mapped_team
-
-        candidate_names: list[str] = []
-        for name in [raw_name, *(alt_names or [])]:
-            if not name:
-                continue
-            stripped = name.strip()
-            if stripped and stripped not in candidate_names:
-                candidate_names.append(stripped)
-
-        team = self._find_existing(db, candidate_names, team_type, api_id, country_code, tournament_id)
+        external_id = club.external_id
+        team, linked = found
         if team:
+            if club.crest_url and not team.logo_url:
+                team.logo_url = club.crest_url
+                db.flush()
+            if linked:
+                return team
             if provider_name and external_id is not None:
                 link_team_external_id(db, team_id=team.id, provider_name=provider_name, external_id=external_id)
             if api_id and team.api_id is None:
                 team.api_id = api_id
-            if logo_url and not team.logo_url:
-                team.logo_url = logo_url
             db.flush()
             return team
 
         # Create new Team if not found. Prefer the first (usually official) name.
-        canonical = self.normalizer.normalize(candidate_names[0]) if candidate_names else raw_name.strip()
-        calc_country_code = country_code
+        canonical = self.normalizer.normalize(club.name.strip())
+        calc_country_code = club.country_code
         if not calc_country_code and team_type == "National" and canonical:
             calc_country_code = self.normalizer.get_country_code(canonical)
 
@@ -111,14 +134,14 @@ class TeamResolver:
         )
 
         new_team = Team(
-            name=canonical or raw_name.strip(),
+            name=canonical or club.name.strip(),
             country_code=calc_country_code,
             team_type=team_type,
             elo_source=resolved_elo_source,
             elo=default_elo,
             form_score=form_score,
             api_id=api_id,
-            logo_url=logo_url
+            logo_url=club.crest_url
         )
         db.add(new_team)
         db.flush()

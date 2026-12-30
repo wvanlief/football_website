@@ -72,10 +72,19 @@ def refresh_team_streaks(db: Session, teams: Iterable[Team]) -> None:
         team.win_streak, team.draw_streak, team.loss_streak = streaks_from_results(team.id, results)
 
 
+def shootout_winner(fixture: Fixture) -> Optional[int]:
+    """Winner of the penalty shootout recorded on ``fixture``, or None without one."""
+    home_pens, away_pens = fixture.home_penalty_score, fixture.away_penalty_score
+    if home_pens is None or away_pens is None or home_pens == away_pens:
+        return None
+    return fixture.home_team_id if home_pens > away_pens else fixture.away_team_id
+
+
 def settle_result(fixture: Fixture, home_score: Optional[int], away_score: Optional[int]) -> None:
     """
     Settles a completed fixture by updating scores, status, winner, placeholders, and team streaks.
 
+    A level score is won in the recorded shootout, if any. For streaks it stays a draw.
     Streaks are derived from stored results, so settling a fixture again is safe.
     The fixture must belong to a session.
     """
@@ -98,7 +107,7 @@ def settle_result(fixture: Fixture, home_score: Optional[int], away_score: Optio
             elif home_score < away_score:
                 fixture.winner_id = away_team.id
             else:
-                fixture.winner_id = None
+                fixture.winner_id = shootout_winner(fixture)
         else:
             fixture.winner_id = None
 
@@ -113,6 +122,6 @@ def settle_result(fixture: Fixture, home_score: Optional[int], away_score: Optio
             elif home_score < away_score:
                 fixture.winner_id = fixture.away_team_id
             else:
-                fixture.winner_id = None
+                fixture.winner_id = shootout_winner(fixture)
         else:
             fixture.winner_id = None
