@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from unittest.mock import patch, MagicMock
-from backend.database import Team, Fixture, Competition, Tournament, TournamentTeam, FixtureOdds, EloHistory
+from backend.database import Team, Fixture, Competition, Tournament, TournamentTeam, FixtureOdds
 from backend.services.updater import update_results_and_odds
 from backend.services.format_adapters import CompetitionSyncAdapter
 
@@ -82,13 +82,7 @@ def test_update_results_and_odds(db_session):
     
     with patch("backend.services.updater.fetch_json") as mock_fetch, \
          patch("backend.services.updater.update_odds_from_api") as mock_odds_api, \
-         patch("backend.services.updater.run_monte_carlo_simulation") as mock_sim, \
-         patch("backend.services.elo.fetch_current_elo_ratings") as mock_fetch_elo:
-         
-        mock_fetch_elo.return_value = {
-            "Spain": 2018,
-            "Germany": 1882
-        }
+         patch("backend.services.updater.run_monte_carlo_simulation") as mock_sim:
          
         def fetch_side_effect(url, *args, **kwargs):
             if "teams" in url:
@@ -115,12 +109,9 @@ def test_update_results_and_odds(db_session):
     assert f1.away_score == 1
     assert f1.winner_id == t1.id
     
-    # Assert ELO was synchronized with eloratings.net values (Spain 2018, Germany 1882)
     db_session.refresh(t1)
     db_session.refresh(t2)
-    assert t1.elo == 2018
-    assert t2.elo == 1882
-    
+
     # Streaks come from results: Spain's stored win_streak=1 has no result
     # behind it, and this win is Spain's only finished match.
     assert t1.win_streak == 1
@@ -132,14 +123,6 @@ def test_update_results_and_odds(db_session):
     assert new_fixture.home_team_id == t1.id
     assert new_fixture.away_team_id == t2.id
     assert new_fixture.status == "Scheduled"
-    
-    # Assert EloHistory logs were created
-    history_spain_all = db_session.query(EloHistory).filter(EloHistory.team_id == t1.id).all()
-    history_germany_all = db_session.query(EloHistory).filter(EloHistory.team_id == t2.id).all()
-    assert len(history_spain_all) >= 1
-    assert len(history_germany_all) >= 1
-    assert any(h.elo_rating == 2018 for h in history_spain_all)
-    assert any(h.elo_rating == 1882 for h in history_germany_all)
 
 @patch("backend.services.updater.fetch_json")
 @patch("backend.services.updater.run_monte_carlo_simulation")
@@ -260,8 +243,7 @@ def test_update_live_scores(mock_sim, mock_fetch, db_session, monkeypatch):
 @patch("backend.services.updater.fetch_json")
 @patch("backend.services.updater.update_odds_from_api")
 @patch("backend.services.updater.run_monte_carlo_simulation")
-@patch("backend.services.elo.fetch_current_elo_ratings")
-def test_newly_created_finished_fixture_updates_team_stats(mock_fetch_elo, mock_sim, mock_odds_api, mock_fetch, db_session):
+def test_newly_created_finished_fixture_updates_team_stats(mock_sim, mock_odds_api, mock_fetch, db_session):
     # Setup base competition and tournament
     comp = Competition(name="FIFA World Cup Test", type="International")
     db_session.add(comp)
@@ -302,11 +284,6 @@ def test_newly_created_finished_fixture_updates_team_stats(mock_fetch_elo, mock_
         }
     ]
 
-    mock_fetch_elo.return_value = {
-        "Spain Test": 2011,
-        "Germany Test": 1889
-    }
-
     def fetch_side_effect(url, *args, **kwargs):
         if "teams" in url:
             return {"teams": mock_teams}
@@ -331,20 +308,17 @@ def test_newly_created_finished_fixture_updates_team_stats(mock_fetch_elo, mock_
     assert fixture.away_score == 1
     assert fixture.winner_id == t1.id
 
-    # Verify streaks and Elo updated correctly
+    # Verify streaks updated correctly
     db_session.refresh(t1)
     db_session.refresh(t2)
     assert t1.win_streak == 1
     assert t2.loss_streak == 1
-    assert t1.elo == 2011
-    assert t2.elo == 1889
 
 
 @patch("backend.services.updater.fetch_json")
 @patch("backend.services.updater.update_odds_from_api")
 @patch("backend.services.updater.run_monte_carlo_simulation")
-@patch("backend.services.elo.fetch_current_elo_ratings")
-def test_update_placeholder_fixtures_resolution(mock_fetch_elo, mock_sim, mock_odds_api, mock_fetch, db_session):
+def test_update_placeholder_fixtures_resolution(mock_sim, mock_odds_api, mock_fetch, db_session):
     # Setup base competition and tournament
     comp = Competition(name="FIFA World Cup Placeholder Test", type="International")
     db_session.add(comp)
@@ -382,11 +356,6 @@ def test_update_placeholder_fixtures_resolution(mock_fetch_elo, mock_sim, mock_o
             "away_team_label": "Winner Match 88"
         }
     ]
-
-    mock_fetch_elo.return_value = {
-        "Spain Test Placeholder": 2000,
-        "Germany Test Placeholder": 1900
-    }
 
     def fetch_side_effect_1(url, *args, **kwargs):
         if "teams" in url:

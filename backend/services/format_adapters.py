@@ -13,7 +13,6 @@ from backend.services.providers.football_data import (
     apply_matches_to_existing_fixtures,
     get_football_data_org_key,
 )
-import backend.services.elo as elo_service
 
 
 DEFAULT_SEASON_FALLBACK = 2026
@@ -216,10 +215,6 @@ class CompetitionSyncAdapter(BaseFormatAdapter):
                     updated, finished = apply_matches_to_existing_fixtures(
                         db, matches, tournament_id=tourney.id
                     )
-                    try:
-                        elo_service.sync_ratings_for_competition(db, comp, now_time)
-                    except Exception as e:
-                        print(f"Warning: Failed to sync Elo ratings: {e}")
                     db.commit()
                     return 0, updated + finished
             except Exception as e:
@@ -400,11 +395,6 @@ class CompetitionSyncAdapter(BaseFormatAdapter):
                 fixture.status = status
                 fixture.home_score = feed_home_score
                 fixture.away_score = feed_away_score
-
-        try:
-            elo_service.sync_ratings_for_competition(db, comp, now_time)
-        except Exception as e:
-            print(f"Warning: Failed to sync Elo ratings: {e}")
 
         db.commit()
         return fixtures_created, fixtures_updated_results

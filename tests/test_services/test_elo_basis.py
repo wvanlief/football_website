@@ -13,7 +13,7 @@ from backend.schemas.fixture import FixtureOut
 from backend.scoring import NEUTRAL_ODDS_SCORE, score
 from backend.services import elo as elo_service
 from backend.services import updater
-from backend.services.elo import apply_elo_matches, refresh_baselines, sync_ratings_for_competition
+from backend.services.elo import apply_elo_matches, refresh_baselines, sync_club_ratings, sync_national_ratings
 from backend.services.enrichment import enrich_fixture
 from backend.services.ingestion.team_merge import merge_team_into
 from backend.services.ingestion.team_resolver import TeamResolver
@@ -231,6 +231,7 @@ def test_the_daily_update_gives_new_clubs_their_baseline(db_session, monkeypatch
         return {}
 
     monkeypatch.setattr(updater, "retry_overdue_results", recover)
+    monkeypatch.setattr(elo_service, "fetch_clubelo_ratings", dict)
     updater.update_results_and_odds(db)
 
     assert [(row.home_team.elo, row.away_team.elo) for row in season.fixtures] == [(1620, 1620)]
@@ -238,11 +239,11 @@ def test_the_daily_update_gives_new_clubs_their_baseline(db_session, monkeypatch
 
 # --- provider ratings ---------------------------------------------------------
 
-def _sync(db, monkeypatch, ratings, competition="Premier League"):
+def _sync(db, monkeypatch, ratings):
     calls = []
     monkeypatch.setattr(elo_service, "fetch_clubelo_ratings", lambda: calls.append(1) or ratings)
     monkeypatch.setattr(elo_service, "approved_clubelo_names", dict)
-    return sync_ratings_for_competition(db, league(db, competition), NOW), len(calls)
+    return sync_club_ratings(db, NOW), len(calls)
 
 
 def test_a_provider_can_confirm_1500(db_session, monkeypatch):
@@ -255,8 +256,8 @@ def test_a_provider_can_confirm_1500(db_session, monkeypatch):
 def test_eloratings_can_confirm_1500(db_session, monkeypatch):
     haiti = team(db_session, "Haiti", team_type="National")
     monkeypatch.setattr(elo_service, "fetch_current_elo_ratings", lambda: {"Haiti": 1500})
-    world_cup = cup(db_session, "FIFA World Cup", type="International")
-    assert sync_ratings_for_competition(db_session, world_cup, NOW) == 1
+    tournament(db_session, cup(db_session, "FIFA World Cup", type="International"))
+    assert sync_national_ratings(db_session, NOW) == 1
     assert haiti.elo_basis == ELO_BASIS_PROVIDER
 
 

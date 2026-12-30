@@ -2,8 +2,8 @@ from datetime import datetime, timezone, timedelta
 import json
 from unittest.mock import Mock
 
-from backend.database import Competition, Team, EloHistory
-from backend.services.elo import record_elo_history, sync_ratings_for_competition
+from backend.database import Team, EloHistory
+from backend.services.elo import record_elo_history, sync_club_ratings
 from backend.services.seeder import seed_database
 
 def test_record_elo_history_deduplication_same_day(db_session):
@@ -50,27 +50,23 @@ def test_record_elo_history_different_dates(db_session):
 
 
 def test_unchanged_clubelo_sync_records_daily_marker(db_session, monkeypatch):
-    competition = Competition(name="Marker League", type="League")
     team = Team(name="Marker FC", elo=1500, elo_basis="provider", elo_source="clubelo")
-    db_session.add_all([competition, team])
+    db_session.add(team)
     db_session.commit()
     fetch = Mock(return_value={"Marker FC": 1500})
     monkeypatch.setattr("backend.services.elo.fetch_clubelo_ratings", fetch)
     sync_time = datetime(2026, 9, 4, 10, tzinfo=timezone.utc)
 
-    assert sync_ratings_for_competition(db_session, competition, sync_time) == 0
+    assert sync_club_ratings(db_session, sync_time) == 0
     assert db_session.query(EloHistory).filter_by(team_id=team.id).count() == 1
-    assert sync_ratings_for_competition(
-        db_session, competition, sync_time + timedelta(hours=2)
-    ) == 0
+    assert sync_club_ratings(db_session, sync_time + timedelta(hours=2)) == 0
     fetch.assert_called_once()
 
 
 def test_clubelo_sync_uses_only_approved_name_mappings(db_session, monkeypatch, tmp_path):
-    competition = Competition(name="Mapping League", type="League")
     approved = Team(name="Approved FC", elo=1500, elo_source="clubelo")
     unapproved = Team(name="Unapproved FC", elo=1500, elo_source="clubelo")
-    db_session.add_all([competition, approved, unapproved])
+    db_session.add_all([approved, unapproved])
     db_session.commit()
 
     review_path = tmp_path / "backend" / "data" / "elo_name_review.json"
@@ -97,11 +93,7 @@ def test_clubelo_sync_uses_only_approved_name_mappings(db_session, monkeypatch, 
         },
     )
 
-    assert sync_ratings_for_competition(
-        db_session,
-        competition,
-        datetime(2026, 9, 4, tzinfo=timezone.utc),
-    ) == 2
+    assert sync_club_ratings(db_session, datetime(2026, 9, 4, tzinfo=timezone.utc)) == 2
     assert approved.elo == 1600
     assert unapproved.elo == 1550
 

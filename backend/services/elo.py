@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from sqlalchemy.orm import Session
-from backend.database import ELO_BASIS_BASELINE, Team, EloHistory, Competition
+from backend.database import ELO_BASIS_BASELINE, Team, EloHistory, Competition, Tournament
 from backend.utils import fetch_url_with_retry
 from backend.services.ingestion.normalizer import NameNormalizer
 from backend.services.ratings import (
@@ -114,12 +114,16 @@ def fuzzy_match_candidates(ratings: dict[str, int], country_code: str | None) ->
     ]
 
 
-def _approved_review_rows() -> list[dict]:
-    """The rows of elo_name_review.json that may feed ratings."""
+def _review_rows() -> list[dict]:
     if not os.path.exists(ELO_REVIEW_PATH):
         return []
     with open(ELO_REVIEW_PATH, "r", encoding="utf-8") as f:
-        return [row for row in json.load(f) if row.get("status") == "approved"]
+        return json.load(f)
+
+
+def _approved_review_rows() -> list[dict]:
+    """The rows of elo_name_review.json that may feed ratings."""
+    return [row for row in _review_rows() if row.get("status") == "approved"]
 
 
 def approved_clubelo_names() -> dict[str, str]:
@@ -128,6 +132,21 @@ def approved_clubelo_names() -> dict[str, str]:
         row["api_football_name"]: row["clubelo_name"]
         for row in _approved_review_rows()
         if row.get("clubelo_name")
+    }
+
+
+def namesakes() -> set[str]:
+    """Clubs whose name belongs to another club on ClubElo, as decided by a reviewer.
+
+    ClubElo's "Portuguesa" is Venezuelan, and ours is the Brazilian one, which
+    ClubElo does not rate. Without this the equal name would rate it.
+    """
+    return {
+        row["api_football_name"]
+        for row in _review_rows()
+        if row.get("status") != "approved"
+        and row.get("reviewed_by")
+        and row.get("clubelo_name") == row["api_football_name"]
     }
 
 
@@ -496,37 +515,85 @@ def _is_news(team: Team, fetched_elo: int) -> bool:
     return team.elo != fetched_elo or not is_rated(team)
 
 
-def sync_ratings_for_competition(db: Session, competition: Competition, now_time: datetime | None = None) -> int:
-    """Apply live international or ClubElo ratings for a competition's teams.
+def is_international(competition: Competition) -> bool:
+    """Whether eloratings.net, and not ClubElo, rates the teams of a competition."""
+    return competition.type == "International" or "World Cup" in (competition.name or "")
 
-    International / World Cup competitions pull eloratings.net. Club competitions
-    pull ClubElo at most once per UTC day, using ``elo_name_review.json`` as a
-    name map. Upcoming fixtures of the teams whose ELO changed, or that got their
-    first provider rating, are re-scored. Returns the number of those teams.
-    """
-    now_time = now_time or datetime.now(timezone.utc)
-    changed = []
 
-    if competition.type == "International" or (competition.name and "World Cup" in competition.name):
-        live_elo = fetch_current_elo_ratings()
-        if not live_elo:
-            return 0
-        # eloratings.net rates countries, and some clubs share a country's name
-        # (AS Monaco is "Monaco"), so only national teams may take these ratings.
-        for team in db.query(Team).filter(Team.team_type == "National").all():
-            fetched_elo = live_elo.get(team.name)
-            if fetched_elo is not None and _is_news(team, fetched_elo):
-                changed.append((team, fetched_elo))
-        return len(_apply_ratings(db, changed, now_time)) if changed else 0
-
-    last_club_sync = (
+def _synced_today(db: Session, rated_teams, now: datetime) -> bool:
+    """Whether the newest EloHistory row of these teams (a filter on Team) is from today, in UTC."""
+    newest = (
         db.query(EloHistory)
         .join(Team)
-        .filter(Team.elo_source == "clubelo")
+        .filter(rated_teams)
         .order_by(EloHistory.recorded_at.desc())
         .first()
     )
-    if last_club_sync and last_club_sync.recorded_at.date() >= now_time.date():
+    return newest is not None and newest.recorded_at.date() >= now.date()
+
+
+def _store_daily_ratings(db: Session, teams: list[Team], changed: list[tuple[Team, int]], now: datetime) -> None:
+    """Apply the ratings that changed, and leave the row that ``_synced_today`` looks for."""
+    if changed:
+        _apply_ratings(db, changed, now)
+        return
+    # An unchanged snapshot is the daily sync marker.
+    record_elo_history(db, teams[0].id, current_rating(teams[0]), now)
+    db.flush()
+
+
+def sync_national_ratings(db: Session, now_time: datetime | None = None) -> int:
+    """Apply today's eloratings.net ratings to every national team, at most once per UTC day.
+
+    Asks nothing while no international competition is active. The newest
+    EloHistory row of a national team tells whether today's sync ran. A failed
+    fetch writes none, so the next run tries again. Upcoming fixtures of the
+    teams that moved are re-scored. Returns the number of those teams. Does not
+    commit.
+    """
+    now_time = now_time or datetime.now(timezone.utc)
+    active = db.query(Competition).join(Tournament).filter(Tournament.status == "Active")
+    if not any(is_international(competition) for competition in active):
+        return 0
+
+    # eloratings.net rates countries, and some clubs share a country's name
+    # (AS Monaco is "Monaco"), so only national teams may take these ratings.
+    national = Team.team_type == "National"
+    national_teams = db.query(Team).filter(national).all()
+    if not national_teams or _synced_today(db, national, now_time):
+        return 0
+
+    print("Syncing Elo ratings from eloratings.net...")
+    live_elo = fetch_current_elo_ratings()
+    if not live_elo:
+        print("No live eloratings.net ratings: national teams keep their stored ratings.")
+        return 0
+
+    changed = [
+        (team, live_elo[team.name])
+        for team in national_teams
+        if team.name in live_elo and _is_news(team, live_elo[team.name])
+    ]
+    _store_daily_ratings(db, national_teams, changed, now_time)
+    print(f"Successfully synced eloratings.net ratings. Updated {len(changed)} teams.")
+    return len(changed)
+
+
+def sync_club_ratings(db: Session, now_time: datetime | None = None) -> int:
+    """Apply today's ClubElo ratings to every club, at most once per UTC day.
+
+    ``elo_name_review.json`` is the name map; a club without a row there is
+    looked up by its own name. The newest EloHistory row of a club tells whether
+    today's sync ran. A failed fetch writes none, so the next run tries again.
+    Upcoming fixtures of the clubs that moved are re-scored. Returns the number
+    of those clubs. Does not commit.
+    """
+    now_time = now_time or datetime.now(timezone.utc)
+    club_teams = db.query(Team).filter(Team.elo_source == "clubelo").all()
+    if not club_teams:
+        return 0
+
+    if _synced_today(db, Team.elo_source == "clubelo", now_time):
         return 0
 
     print("Syncing Elo ratings from ClubElo...")
@@ -536,18 +603,15 @@ def sync_ratings_for_competition(db: Session, competition: Competition, now_time
         return 0
 
     name_map = approved_clubelo_names()
-    club_teams = db.query(Team).filter(Team.elo_source == "clubelo").all()
+    not_on_clubelo = namesakes()
+    changed = []
     for team in club_teams:
+        if team.name in not_on_clubelo:
+            continue
         clubelo_name = name_map.get(team.name, team.name)
         fetched_elo = club_ratings.get(clubelo_name)
         if fetched_elo is not None and _is_news(team, fetched_elo):
             changed.append((team, fetched_elo))
-    if changed:
-        _apply_ratings(db, changed, now_time)
-    elif club_teams:
-        # An unchanged snapshot is the daily sync marker consumed by the guard above.
-        marker_team = club_teams[0]
-        record_elo_history(db, marker_team.id, current_rating(marker_team), now_time)
-        db.flush()
+    _store_daily_ratings(db, club_teams, changed, now_time)
     print(f"Successfully synced ClubElo ratings. Updated {len(changed)} teams.")
     return len(changed)

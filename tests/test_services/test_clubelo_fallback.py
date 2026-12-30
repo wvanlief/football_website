@@ -16,7 +16,7 @@ from backend.services.elo import (
     fuzzy_match_candidates,
     live_ratings,
     review_elo_matches,
-    sync_ratings_for_competition,
+    sync_club_ratings,
 )
 from backend.services.ingestion.team_merge import apply_clubelo_to_canonical_clubs
 from backend.services.rate_limiter import rate_limiter
@@ -255,17 +255,17 @@ def _league_and_bayern(db_session, elo):
 
 
 def test_daily_sync_stores_the_live_rating(db_session, clubelo):
-    competition, bayern = _league_and_bayern(db_session, elo=1950)
+    _, bayern = _league_and_bayern(db_session, elo=1950)
     clubelo(html=FULL_PAGE)
-    assert sync_ratings_for_competition(db_session, competition, NOW) == 1
+    assert sync_club_ratings(db_session, NOW) == 1
     assert bayern.elo == 2002
 
 
 def test_daily_sync_keeps_stored_ratings_when_only_the_review_file_answers(db_session, clubelo):
     """The stored rating is newer than the review file, and tomorrow's sync must still run."""
-    competition, bayern = _league_and_bayern(db_session, elo=2002)
+    _, bayern = _league_and_bayern(db_session, elo=2002)
     clubelo()
-    assert sync_ratings_for_competition(db_session, competition, NOW) == 0
+    assert sync_club_ratings(db_session, NOW) == 0
     assert bayern.elo == 2002
     assert db_session.query(EloHistory).count() == 0
 
