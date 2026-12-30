@@ -84,6 +84,13 @@ class TeamResolver:
             for club, team in zip(clubs, found)
         ]
 
+    def find(
+        self, db: Session, provider_name: str, club: Club, team_type: str = "Club",
+        tournament_id: Optional[int] = None,
+    ) -> Optional[Team]:
+        """The stored team that ``resolve_clubs`` would use, or None when it would create one. Writes nothing."""
+        return self._look_up(db, provider_name, club, team_type, None, tournament_id)[0]
+
     def _look_up(
         self, db: Session, provider_name: str, club: Club, team_type: str,
         api_id: Optional[int], tournament_id: Optional[int],

@@ -95,6 +95,7 @@ class IngestionEngine:
       links, after moving everything else to the kept club. Each merge is logged.
     - Pre-flight guard checks fetched fixture count against DB to prevent data loss.
       A seed fetches and checks first; when the check aborts, nothing has changed.
+    - It also refuses a league season that would add stored clubs again under other names.
     - A fixture that kicks off outside the tournament's season is refused and logged.
     - Providers only fetch. They all return ``NormalizedMatch`` and the upserter writes it.
     - Fallback chain: Football-Data.org -> openfootball -> Football-API
@@ -202,6 +203,7 @@ class IngestionEngine:
 
         # 2. Run Pre-flight Safety Guard before any write
         self.preflight.check_fixture_count(db, tourney.id if tourney else None, len(fetched.matches))
+        self.preflight.check_clubs(db, tourney, fetched.matches, self.team_resolver)
 
         # 3. Teams, then aliases, so that a duplicate club among them is folded too
         if seed_teams:

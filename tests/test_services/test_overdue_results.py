@@ -80,6 +80,7 @@ def _hl(match_id, league, home, away, when, score="2 - 1", state="Finished"):
     ("EC Vitória", "Vitória", "Vitoria", "Porto Vitória"),
     ("AZ", "AZ", "AZ Alkmaar", "Brazil"),
     ("Stade Rennais FC 1901", "Stade Rennais", "Rennes", None),
+    ("Unlisted Spelling", "Unlisted", "Rennes", None),
     ("CA Mineiro", "Mineiro", "Atletico-MG", "America Mineiro"),
 ])
 def test_provider_club_spelling_settles_the_fixture(db_session, official, short, stored, decoy):
@@ -125,7 +126,7 @@ def test_unknown_club_is_not_inferred_outside_the_kickoff_window_or_role(db_sess
 
     result = apply_matches_to_existing_fixtures(
         db_session,
-        [_fd(1, (10, "Stade Rennais FC 1901", "Stade Rennais"), (20, "Lille OSC", "Lille"),
+        [_fd(1, (10, "Unlisted Spelling", "Unlisted"), (20, "Lille OSC", "Lille"),
              NOW - timedelta(days=2))],
         tourney.id,
     )
