@@ -106,7 +106,7 @@ def test_recommended_fixtures_top_7_fallback(db_session):
     db_session.commit()
 
     # Query recommended fixtures: even though 0 meet >= 65.0, Top 7 fallback should return exactly 7
-    recs = crud_fixture.get_recommended_fixtures(db_session, tournament_id=tourney.id, min_score=65.0, min_count=7, include_past=True)
+    recs = crud_fixture.get_recommended_fixtures(db_session, tournament_id=tourney.id, min_score=65.0, min_count=7)
     assert len(recs) == 7
     # Should be sorted descending by watchability_score
     scores = [f.watchability_score for f in recs]
@@ -143,7 +143,7 @@ def test_recommended_fixtures_high_quality_passthrough(db_session):
         db_session.add(fix)
     db_session.commit()
 
-    recs = crud_fixture.get_recommended_fixtures(db_session, tournament_id=tourney.id, min_score=65.0, min_count=7, include_past=True)
+    recs = crud_fixture.get_recommended_fixtures(db_session, tournament_id=tourney.id, min_score=65.0, min_count=7)
     assert len(recs) == 9
 
 def test_group_enriched_fixtures_contextual_labels():

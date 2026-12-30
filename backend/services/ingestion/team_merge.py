@@ -27,20 +27,14 @@ from backend.database import (
 )
 from backend.services.ingestion.fixture_identity import ROUND_ROBIN_STAGES
 from backend.services.ingestion.normalizer import TEAM_NAME_ALIASES, NameNormalizer
+from backend.services.ratings import is_rated, set_provider_rating
 from backend.services.elo import (
-    elo_to_form,
     fetch_clubelo_ratings,
     fuzzy_match_team,
     live_ratings,
     record_elo_history,
 )
 
-
-DRAW_ELO_FALLBACK = {
-    "Club Brugge KV": 1710,
-    "BSC Young Boys": 1640,
-    "Red Bull Salzburg": 1700,
-}
 
 _REVIEW_FILE = Path("backend/data/elo_name_review.json")
 
@@ -285,9 +279,8 @@ def merge_team_into(db: Session, source: Team, target: Team, remove_matches: boo
         for row in db.query(model).filter(model.team_id == source.id).all():
             row.team_id = target.id
 
-    if (not target.elo or target.elo == 1500) and source.elo and source.elo != 1500:
-        target.elo = source.elo
-        target.form_score = source.form_score or elo_to_form(source.elo)
+    if is_rated(source) and not is_rated(target):
+        set_provider_rating(target, source.elo)
 
     api_id, source.api_id = source.api_id, None  # Unique, so free it before the kept club takes it.
     db.flush()
@@ -411,16 +404,11 @@ def apply_clubelo_to_canonical_clubs(
             clubelo_name, elo = review_elos[team.name]
             source = f"review file '{clubelo_name}'"
 
-        if elo is None and team.name in DRAW_ELO_FALLBACK:
-            elo = DRAW_ELO_FALLBACK[team.name]
-            source = "UEFA draw fallback"
-
         if elo is None:
             logs.append(f"ClubElo skip '{team.name}': no rating source")
             continue
 
-        team.elo = elo
-        team.form_score = elo_to_form(elo)
+        set_provider_rating(team, elo)
         record_elo_history(db, team.id, elo, now)
         logs.append(f"ELO {elo} -> {team.name} ({source})")
     db.commit()

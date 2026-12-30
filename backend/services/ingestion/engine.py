@@ -1,12 +1,13 @@
 from typing import List, Optional, Tuple
 from sqlalchemy.orm import Session
 
-from backend.database import Competition, Tournament, Fixture
-from backend.scoring import score
+from backend.database import Competition, Tournament
 from backend.services.ingestion.preflight import PreflightGuard
 from backend.services.ingestion.team_resolver import TeamResolver
 from backend.services.ingestion.fixture_upserter import FixtureUpserter, UpsertResult
 from backend.services.ingestion.team_merge import merge_club_aliases
+from backend.services.elo import refresh_baselines
+from backend.services.rescoring import rescore_upcoming
 from backend.services.providers.football_api import FootballApiProvider
 from backend.services.providers.football_data import COMPETITION_CODE_MAP, FootballDataProvider
 from backend.services.providers.highlightly import HighlightlyProvider
@@ -239,7 +240,8 @@ class IngestionEngine:
         # 5. Batch Upsert Fixtures
         result = self.upserter.upsert_fixtures(db, tourney, normalized_fixtures, competition=comp)
         _merge_aliases(db)
-        self._score_tournament_fixtures(db, tourney.id)
+        refresh_baselines(db)
+        rescore_upcoming(db, tournament_id=tourney.id, fixture_ids=result.settled)
         if self._fixture_request_skipped:
             result.status = "skipped"
             result.message = "Football-Data.org fixture request was skipped"
@@ -299,7 +301,8 @@ class IngestionEngine:
             db, tournament, normalized_fixtures, competition=competition
         )
         _merge_aliases(db)
-        self._score_tournament_fixtures(db, tournament.id)
+        refresh_baselines(db)
+        rescore_upcoming(db, tournament_id=tournament.id, fixture_ids=result.settled)
         db.flush()
         print(
             f"Overlay: Football-Data.org stamped/inserted "
@@ -362,7 +365,8 @@ class IngestionEngine:
             db, tournament, normalized_fixtures, competition=competition
         )
         _merge_aliases(db)
-        self._score_tournament_fixtures(db, tournament.id)
+        refresh_baselines(db)
+        rescore_upcoming(db, tournament_id=tournament.id, fixture_ids=result.settled)
         db.flush()
         print(
             f"Overlay: TheSportsDB stamped/inserted "
@@ -370,16 +374,6 @@ class IngestionEngine:
             f"fixtures for {competition.name}."
         )
         return result
-
-    def _score_tournament_fixtures(self, db: Session, tournament_id: int) -> None:
-        fixtures = (
-            db.query(Fixture)
-            .filter(Fixture.tournament_id == tournament_id)
-            .all()
-        )
-        for fixture in fixtures:
-            if fixture.home_team_id and fixture.away_team_id:
-                score(fixture, db)
 
     def sync_tournament(self, db: Session, tournament: Tournament) -> UpsertResult:
         """

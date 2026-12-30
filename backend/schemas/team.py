@@ -5,6 +5,7 @@ from backend.schemas.player import PlayerOut
 class TeamSimple(BaseModel):
     name: str
     elo: int
+    elo_basis: Optional[str] = None
     form_score: float
     win_streak: int
     logo_url: Optional[str] = None
@@ -26,6 +27,7 @@ class TeamStanding(BaseModel):
     goal_difference: int
     points: int
     elo: int
+    elo_basis: Optional[str] = None
     logo_url: Optional[str] = None
     api_id: Optional[int] = None
     qualification_probability: Optional[float] = None

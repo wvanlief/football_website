@@ -6,7 +6,7 @@ as complete.  It executes the three mandatory post-match steps in one call:
 1. **Settlement** — sets final scores, status, winner, and team win/draw/loss
    streaks via ``settling.settle_result``.
 2. **Watchability** — recalculates the watchability score and percentile for
-   the fixture via ``scoring.score``.
+   the fixture via ``scoring.score``, once per result.
 3. **Standings** — updates the tournament standings cache for the fixture's
    tournament via ``standings.recalculate_tournament_team_standings``.
 
@@ -28,6 +28,22 @@ from backend.database import Fixture
 from backend.scoring import score
 from backend.services.settling import settle_result
 from backend.services.standings import recalculate_tournament_team_standings
+
+
+def is_settled(fixture: Fixture, home_score: int | None, away_score: int | None) -> bool:
+    """Whether this result was already settled, so the fixture keeps the score it got then.
+
+    The live poll writes Finished and the goals without settling, which leaves
+    a decisive match without a winner. A draw never has one, so a draw from the
+    live poll counts as settled and keeps its pre-match watchability score.
+    """
+    return bool(
+        fixture.status == "Finished"
+        and home_score is not None
+        and (fixture.home_score, fixture.away_score) == (home_score, away_score)
+        and (fixture.winner_id is not None or home_score == away_score)
+        and fixture.watchability_score
+    )
 
 
 def finish_fixture(
@@ -73,13 +89,16 @@ def finish_fixture(
         )
         return False
 
+    keep_score = is_settled(fixture, home_score, away_score)
+
     # Step 1 — settlement (scores, status, winner, team streaks)
     settle_result(fixture, home_score, away_score)
     db.flush()
 
     # Step 2 — watchability score
-    score(fixture, db)
-    db.flush()
+    if not keep_score:
+        score(fixture, db)
+        db.flush()
 
     # Step 3 — standings cache
     if update_standings and fixture.tournament_id is not None:

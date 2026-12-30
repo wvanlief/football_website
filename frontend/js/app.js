@@ -578,8 +578,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const renderFeaturedCard = (m) => {
             const score = Math.round(matchWatchability(m));
             const rClass = getRatingClass(score);
-            const homeElo = m.home_team.elo != null ? `ELO ${m.home_team.elo}` : '';
-            const awayElo = m.away_team.elo != null ? `ELO ${m.away_team.elo}` : '';
             const meta = [m.competition_name, m.stage].filter(Boolean).join(' · ');
             const card = createHeroElement('div', `hero-card-base hero-card-featured ${rClass}`);
             setHeroMatchData(card, m);
@@ -589,7 +587,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const header = createHeroElement('div', 'hero-card-header');
             header.append(kicker, createHeroElement('span', `hero-score-badge ${rClass}`, `${score}%`));
 
-            const createTeam = (team, side, elo) => {
+            const createTeam = (team, side) => {
                 const teamElement = createHeroElement('div', `hero-featured-team ${side} clickable-team`);
                 teamElement.setAttribute('data-name', team.name);
                 const identity = createHeroElement('div', 'hero-featured-identity');
@@ -597,7 +595,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     createHeroCrest(team),
                     createHeroElement('span', 'hero-featured-name', team.name)
                 );
-                teamElement.append(identity, createHeroElement('span', 'hero-featured-elo', elo));
+                const elo = formatElo(team);
+                const eloElement = createHeroElement('span', 'hero-featured-elo', elo ? `ELO ${elo}` : '');
+                eloElement.title = eloTitle(team);
+                teamElement.append(identity, eloElement);
                 return teamElement;
             };
 
@@ -608,9 +609,9 @@ document.addEventListener('DOMContentLoaded', () => {
             );
             const matchup = createHeroElement('div', 'hero-featured-matchup');
             matchup.append(
-                createTeam(m.home_team, 'home', homeElo),
+                createTeam(m.home_team, 'home'),
                 center,
-                createTeam(m.away_team, 'away', awayElo)
+                createTeam(m.away_team, 'away')
             );
 
             const breakdown = createHeroElement('span', '', 'Tactical Breakdown ›');
@@ -788,9 +789,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const ratingText = getRatingText(match.watchability.overall);
             const ratingIcon = getRatingIcon(match.watchability.overall);
 
-            const badgeHtml = match.competition_name
-                ? `<span class="competition-badge" title="${match.competition_name}">${match.competition_badge || '⚽'} ${match.competition_name}</span>`
-                : '';
+            const badgeHtml = matchCompetitionBadgeHtml(match);
 
             const card = document.createElement('div');
             const compName = match.competition_name || '';
@@ -804,7 +803,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="card-flag-bg away-flag-bg" style="background-image: url('${getFlagUrl(match.away_team, 'w320')}');"></div>
                 ${showDate ? `<div class="tile-date-title"><i class="fa-regular fa-calendar"></i> ${match.formatted_date}</div>` : ''}
                 <div class="card-header">
-                    <div style="display: flex; gap: 6px; align-items: center;">
+                    <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
                         <span class="stage-tag">${match.stage}</span>
                         ${badgeHtml}
                     </div>
@@ -818,7 +817,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <img src="${getFlagUrl(match.home_team)}" class="team-flag" alt="">
                             <span class="team-name" title="${match.home_team.name}">${match.home_team.name}</span>
                         </div>
-                        <span class="elo-val">ELO ${match.home_team.elo}</span>
+                        ${eloHtml(match.home_team, 'elo-val')}
                     </div>
                     
                     <div class="match-info-center">
@@ -837,14 +836,12 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="team-name" title="${match.away_team.name}">${match.away_team.name}</span>
                             <img src="${getFlagUrl(match.away_team)}" class="team-flag" alt="">
                         </div>
-                        <span class="elo-val">ELO ${match.away_team.elo}</span>
+                        ${eloHtml(match.away_team, 'elo-val')}
                     </div>
                 </div>
                 <div class="card-footer">
                     <div class="odds-row">
-                        <span>H: <span class="odds-val">${match.odds.home.toFixed(2)}</span></span>
-                        <span>D: <span class="odds-val">${match.odds.draw.toFixed(2)}</span></span>
-                        <span>A: <span class="odds-val">${match.odds.away.toFixed(2)}</span></span>
+                        ${oddsRowHtml(match.odds)}
                     </div>
                     ${match.reasons.length > 0
                     ? `<p class="narrative-snippet"><i class="fa-solid fa-circle-info"></i> ${match.reasons[0]}</p>`
@@ -968,7 +965,7 @@ document.addEventListener('DOMContentLoaded', () => {
         inspector.innerHTML = `
             <div class="inspector-card glass">
                 <div class="inspector-header">
-                    <span class="competition-badge">${match.competition_badge || '⚽'} ${match.competition_name || 'Top League'}</span>
+                    ${matchCompetitionBadgeHtml(match) || '<span></span>'}
                     <span class="inspector-watchability-pill ${ratingClass}"><i class="fa-solid fa-fire"></i> ${match.watchability.overall}% Rating</span>
                 </div>
 
@@ -978,13 +975,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="inspector-team">
                         <img src="${homeFlag}" alt="${match.home_team.name}">
                         <h4>${match.home_team.name}</h4>
-                        <span class="inspector-elo">ELO ${match.home_team.elo}</span>
+                        ${eloHtml(match.home_team, 'inspector-elo')}
                     </div>
                     <div class="inspector-vs">${match.status === 'Finished' || match.status === 'Live' ? match.score : 'VS'}</div>
                     <div class="inspector-team">
                         <img src="${awayFlag}" alt="${match.away_team.name}">
                         <h4>${match.away_team.name}</h4>
-                        <span class="inspector-elo">ELO ${match.away_team.elo}</span>
+                        ${eloHtml(match.away_team, 'inspector-elo')}
                     </div>
                 </div>
 

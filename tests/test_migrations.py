@@ -30,6 +30,7 @@ SCRIPT = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
 LOGO_URL_REVISION = "5f5b152e98b9"
 NULLABLE_TEAMS_REVISION = "4375071e371a"
 MULTI_TOURNAMENT_REVISION = "4bb60ab74106"
+ELO_BASIS_REVISION = "c3a91e5d7b24"
 
 
 def _url(db_path: Path) -> str:
@@ -228,6 +229,40 @@ def _assert_downgrade_refused(db_path: Path, revision: str, *reasons: str) -> No
     for reason in reasons:
         assert reason in result.stderr
     assert snapshot() == before
+
+
+def test_elo_basis_labels_existing_ratings_and_survives_a_round_trip(tmp_path):
+    """1500 is indistinguishable from the default, so it starts as an estimate."""
+    db_path = tmp_path / "elo_basis.db"
+    previous = _revision_before(ELO_BASIS_REVISION)
+    _alembic(db_path, "upgrade", previous)
+    _execute(
+        db_path,
+        "INSERT INTO teams (name, elo, form_score) VALUES ('Rated', 1874, 68.7), ('Default', 1500, 50), ('Missing', NULL, 50)",
+    )
+    schema_before = _schema(db_path)
+    query = "SELECT name, elo, form_score, elo_basis FROM teams ORDER BY id"
+
+    _alembic(db_path, "upgrade", ELO_BASIS_REVISION)
+    expected = [("Rated", 1874, 68.7, "provider"), ("Default", 1500, 50, "baseline"), ("Missing", 1500, 50, "baseline")]
+    with _session(db_path) as db:
+        assert [tuple(row) for row in db.execute(text(query))] == expected
+
+    # A row written by code that does not know the column, and a refreshed baseline.
+    _execute(
+        db_path,
+        "INSERT INTO teams (name, elo) VALUES ('Old Code', 1700)",
+        "UPDATE teams SET elo = 1620, form_score = 56 WHERE name = 'Default'",
+    )
+    with _session(db_path) as db:
+        assert db.execute(text("SELECT elo_basis FROM teams WHERE name = 'Old Code'")).scalar_one() == "baseline"
+    _execute(db_path, "DELETE FROM teams WHERE name = 'Old Code'")
+
+    _alembic(db_path, "downgrade", previous)
+    assert _schema(db_path) == schema_before
+    _alembic(db_path, "upgrade", ELO_BASIS_REVISION)
+    with _session(db_path) as db:
+        assert [tuple(row) for row in db.execute(text(query))] == expected
 
 
 def test_downgrade_refuses_fixtures_that_wait_for_a_team(tmp_path):

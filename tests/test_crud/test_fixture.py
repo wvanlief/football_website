@@ -36,7 +36,7 @@ def test_get_recommended_fixtures(db_session):
     db_session.add_all([f1, f2])
     db_session.commit()
     
-    recommended = get_recommended_fixtures(db_session, min_score=75.0)
+    recommended = get_recommended_fixtures(db_session, min_score=75.0, now=datetime(2026, 6, 11, 12, 0))
     assert len(recommended) == 1
     assert recommended[0].home_team.name == "Germany"
 

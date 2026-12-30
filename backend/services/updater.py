@@ -7,12 +7,12 @@ load_dotenv()
 
 from backend.database import Team, Fixture, Tournament, Competition, SessionLocal
 from backend.services.ingestion import NameNormalizer
+from backend.services.elo import refresh_baselines
 from backend.services.odds import update_odds_from_api, calculate_default_odds
 from backend.services.knockout import propagate_knockout_fixtures
 from backend.services.queries import (
     evaluate_nations_league_promotions,
     fixtures_in_match_window,
-    invalidate_fixtures_cache,
     score_text,
 )
 
@@ -130,6 +130,7 @@ def backfill_football_data_results(db: Session, date_from: str, date_to: str) ->
     try:
         propagate_knockout_fixtures(db)
     except Exception as e:
+        db.rollback()
         print(f"Warning: propagate_knockout_fixtures failed: {e}")
     db.commit()
 
@@ -313,7 +314,6 @@ def _patch_cached_scores(patches: list[dict]) -> None:
     try:
         from backend.services.feed_builder import patch_feed_cache_scores
         patch_feed_cache_scores(patches)
-        invalidate_fixtures_cache()
     except Exception as exc:
         print(f"Warning: Failed to patch feed cache scores: {exc}")
 
@@ -779,6 +779,14 @@ def update_results_and_odds(db: Session) -> dict:
         print(f"Warning: overdue results retry failed: {exc}")
         overdue = None
 
+    # New results can bring clubs that no provider rates, or show which region one plays in.
+    try:
+        refresh_baselines(db)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"Warning: refreshing regional baselines failed: {exc}")
+
     tournaments = db.query(Tournament).filter(Tournament.status == "Active").all()
     if not tournaments:
         tournaments = db.query(Tournament).all()
@@ -791,10 +799,12 @@ def update_results_and_odds(db: Session) -> dict:
                 update_odds_from_api(tourney_fixtures, db, sport_key=comp.odds_api_sport_key)
             except Exception as e:
                 print(f"Warning: Failed to update odds for tournament {tourney.id}: {e}")
+    db.commit()  # A failed propagation is rolled back whole, without these odds.
 
     try:
         propagate_knockout_fixtures(db)
     except Exception as e:
+        db.rollback()
         print(f"Warning: propagate_knockout_fixtures failed: {e}")
         
     db.commit()

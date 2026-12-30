@@ -34,7 +34,7 @@ def _feed(**fixture):
 
 
 def _serve(client, monkeypatch, payload):
-    monkeypatch.setattr("backend.routers.pages.load_precalculated_feed_cache", lambda: payload)
+    monkeypatch.setattr("backend.routers.pages.load_or_build_feed_cache", lambda db: payload)
     response = client.get("/")
     assert response.status_code == 200
     return response.text

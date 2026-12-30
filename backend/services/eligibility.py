@@ -1,15 +1,15 @@
 """What the homepage feed and recommended list may show.
 
-Active tournaments, the rolling date window, the off-season future gate, and
-the scheduled-unstamped hide rule live here. Recommended's score threshold and
-top-up fallback live here once. Callers pass the clock; production uses now.
+Active tournaments, the rolling date window, the upcoming rule, the off-season
+fallback, and the scheduled-unstamped hide rule live here. Recommended's score
+threshold and top-up fallback live here once. Callers pass the clock; production
+uses now.
 """
-import os
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional, TypeVar
 
 from sqlalchemy import and_, or_
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from backend.database import Fixture, Tournament
 
@@ -17,6 +17,7 @@ T = TypeVar("T")
 
 RECOMMENDED_MIN_SCORE = 65.0
 RECOMMENDED_MIN_COUNT = 7
+OFFSEASON_FIXTURE_LIMIT = 100
 
 
 def has_provider_fixture_id(api_id) -> bool:
@@ -33,6 +34,18 @@ def _as_naive_utc(now_utc: datetime) -> datetime:
     if now_utc.tzinfo is not None:
         return now_utc.astimezone(timezone.utc).replace(tzinfo=None)
     return now_utc
+
+
+def is_upcoming(status: Optional[str], kickoff: Optional[datetime], now_utc: datetime) -> bool:
+    """Scheduled, with a kickoff at or after now. Without a kickoff, a row is not upcoming."""
+    if status != "Scheduled" or kickoff is None:
+        return False
+    return _as_naive_utc(kickoff) >= _as_naive_utc(now_utc)
+
+
+def upcoming_clause(now_utc: datetime):
+    """``is_upcoming`` for a query on ``Fixture``."""
+    return and_(Fixture.status == "Scheduled", Fixture.date_utc >= _as_naive_utc(now_utc))
 
 
 def scheduled_unstamped_clause(db: Session, target_ids: list[int]):
@@ -71,49 +84,38 @@ def eligible_fixtures(
     window_days_future: int = 30,
     now_utc: Optional[datetime] = None,
 ) -> list[Fixture]:
-    """Fixtures the homepage feed may show for the given clock.
+    """Fixtures the homepage feed may show for the given clock, in kickoff order.
 
     Rolling window is ``now - window_days_past`` through ``now + window_days_future``.
-    When that window is empty, return only kickoffs at or after now (up to 100).
+    When that window holds no upcoming fixture, the next upcoming ones (up to 100)
+    are added after its results.
     """
     if now_utc is None:
         now_utc = datetime.now(timezone.utc)
     now_naive = _as_naive_utc(now_utc)
-    window_start = now_naive - timedelta(days=window_days_past)
-    window_end = now_naive + timedelta(days=window_days_future)
 
     target_ids = _target_ids(db, tournament_id)
     if not target_ids:
         return []
 
-    hide_unstamped = scheduled_unstamped_clause(db, target_ids)
-    fixtures = (
+    query = (
         db.query(Fixture)
-        .options(joinedload(Fixture.home_team), joinedload(Fixture.away_team))
-        .filter(
-            Fixture.tournament_id.in_(target_ids),
-            Fixture.date_utc >= window_start,
-            Fixture.date_utc <= window_end,
-            hide_unstamped,
+        .options(
+            joinedload(Fixture.home_team),
+            joinedload(Fixture.away_team),
+            joinedload(Fixture.tournament).joinedload(Tournament.competition),
+            selectinload(Fixture.odds_history),
         )
-        .order_by(Fixture.date_utc.asc())
-        .all()
+        .filter(Fixture.tournament_id.in_(target_ids), scheduled_unstamped_clause(db, target_ids))
+        .order_by(Fixture.date_utc.asc(), Fixture.id.asc())
     )
-    if fixtures:
-        return fixtures
-
-    return (
-        db.query(Fixture)
-        .options(joinedload(Fixture.home_team), joinedload(Fixture.away_team))
-        .filter(
-            Fixture.tournament_id.in_(target_ids),
-            Fixture.date_utc >= now_naive,
-            hide_unstamped,
-        )
-        .order_by(Fixture.date_utc.asc())
-        .limit(100)
-        .all()
-    )
+    fixtures = query.filter(
+        Fixture.date_utc >= now_naive - timedelta(days=window_days_past),
+        Fixture.date_utc <= now_naive + timedelta(days=window_days_future),
+    ).all()
+    if not any(is_upcoming(f.status, f.date_utc, now_naive) for f in fixtures):
+        fixtures += query.filter(upcoming_clause(now_naive)).limit(OFFSEASON_FIXTURE_LIMIT).all()
+    return fixtures
 
 
 def select_recommended(
@@ -138,25 +140,15 @@ def recommended_fixtures(
     include_past: bool = False,
     now: Optional[datetime] = None,
 ) -> list[Fixture]:
-    """Upcoming fixtures for the recommended list, using ``select_recommended``."""
-    base_q = db.query(Fixture).options(
-        joinedload(Fixture.home_team),
-        joinedload(Fixture.away_team),
-        joinedload(Fixture.tournament).joinedload(Tournament.competition),
-        joinedload(Fixture.odds_history),
-    )
+    """Upcoming fixtures for the recommended list, using ``select_recommended``.
 
-    if not include_past and os.getenv("TESTING") != "True":
-        now_utc = now or datetime.now(timezone.utc)
-        base_q = base_q.filter(Fixture.date_utc >= _as_naive_utc(now_utc))
-
-    target_ids = _target_ids(db, tournament_id)
-    if not target_ids:
-        return []
-    base_q = base_q.filter(Fixture.tournament_id.in_(target_ids))
-    base_q = base_q.filter(scheduled_unstamped_clause(db, target_ids))
-
-    candidates = base_q.filter(Fixture.watchability_score.isnot(None)).all()
+    Draws from ``eligible_fixtures``, like the feed cache, so both give the same list.
+    An unscored fixture counts as 0, as it does in the feed.
+    """
+    now_utc = now or datetime.now(timezone.utc)
+    candidates = eligible_fixtures(db, tournament_id=tournament_id, now_utc=now_utc)
+    if not include_past:
+        candidates = [f for f in candidates if is_upcoming(f.status, f.date_utc, now_utc)]
     return select_recommended(
         candidates,
         lambda row: row.watchability_score or 0,

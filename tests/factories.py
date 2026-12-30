@@ -5,7 +5,7 @@ grouping so the window does not move at midnight or across a DST change.
 """
 from datetime import datetime, timedelta, timezone
 
-from backend.database import Competition, Fixture, Team, Tournament, TournamentTeam
+from backend.database import ELO_BASIS_PROVIDER, Competition, Fixture, Team, Tournament, TournamentTeam
 
 FROZEN_NOW = datetime(2026, 6, 15, 12, 0, tzinfo=timezone.utc)
 
@@ -41,8 +41,11 @@ def tournament(db, competition, season="2026/27", status="Active"):
     return row
 
 
-def team(db, name, elo=1500):
-    row = Team(name=name, elo=elo, country_code="XX")
+def team(db, name, elo=None, **fields):
+    """A team that a provider rates at ``elo``, or an unrated one when ``elo`` is left out."""
+    if elo is not None:
+        fields = {"elo": elo, "elo_basis": ELO_BASIS_PROVIDER, **fields}
+    row = Team(**{"name": name, "country_code": "XX", **fields})
     db.add(row)
     db.flush()
     return row
