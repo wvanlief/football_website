@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from backend.database import Team, TournamentTeam, Fixture, Tournament, Competition
 import backend.crud.fixture as crud_fixture
 import backend.crud.team as crud_team
+from backend.services.ratings import rating_fields
 
 
 def table_stage_for_competition(comp: Optional[Competition]) -> str:
@@ -139,7 +140,7 @@ def calculate_standings(db: Session, group_letter: str, tournament_id: int = Non
             "goals_against": 0,
             "goal_difference": 0,
             "points": 0,
-            "elo": t.elo,
+            **rating_fields(t),
             "logo_url": t.badge_url,
             "api_id": t.api_id,
         })

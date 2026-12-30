@@ -211,7 +211,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <img src="${getFlagUrl(match.home_team)}" class="team-flag" alt="">
                         <span class="team-name" title="${match.home_team.name}">${match.home_team.name}</span>
                     </div>
-                    <span class="elo-val">ELO ${match.home_team.elo}</span>
+                    ${eloHtml(match.home_team, 'elo-val')}
                 </div>
                 
                 <div class="match-info-center">
@@ -230,7 +230,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <span class="team-name" title="${match.away_team.name}">${match.away_team.name}</span>
                         <img src="${getFlagUrl(match.away_team)}" class="team-flag" alt="">
                     </div>
-                    <span class="elo-val">ELO ${match.away_team.elo}</span>
+                    ${eloHtml(match.away_team, 'elo-val')}
                 </div>
             </div>
             

@@ -33,7 +33,10 @@
 - **Same-name leagues**: A Highlightly row is matched on league name and country (`COMPETITION_COUNTRIES` in `providers/highlightly.py`), then on team names and kickoff. A "Premier League" row from another country is ignored; a row without a country is accepted. Leagues that Highlightly names differently are in `LEAGUE_NAMES`. In a seeded league its rows only settle results, and never add clubs or matches.
 
 ## Watchability Gating & Regional Baselines
-- **Regional ELO Baselines**: CONMEBOL clubs (~1600) and MLS (~1500) use regional baselines until custom in-house ELO engine is implemented.
+- **`elo_basis`**: Where `Team.elo` comes from. `provider` means ClubElo or eloratings.net rates the team, and we never alter that number. `baseline` means no provider does, and the number is a regional estimate. 1500 is a valid rating, so code reads `elo_basis` and never compares the number to decide whether a team is rated. `elo_source` is something else: which provider to ask.
+- **Regional ELO Baselines**: 1620 for South America, 1520 for North America, 1500 elsewhere (`backend/services/ratings.py`). A club takes the region of the competitions it plays most matches in, because club country codes are often wrong (#227); the code decides only for national teams and clubs without matches. The value is stored on the team, so scoring, odds, the simulation and the API read the same number. The daily update and every seed refresh it (`elo.refresh_baselines`).
+- **What an estimate may not do**: Two `baseline` teams are capped at 40 for ELO proximity and score the neutral 50 for odds unless a bookmaker prices the match. Reasons that compare ratings, or model prices made from them, need two `provider` teams. The interface shows an estimate as `~1620 est.`.
+- **No ratings computed from results**: a backtest on the August 2026 data found no reliable gain over the baselines (#32). Run `python -m backend.scripts.backtest_elo` again when more results are stored.
 - **Non-European Watchability Gating**: Regular non-European matches are suppressed from the global Hot List unless tagged as **Major Derbies**, late-stage knockouts, or filtered via the **Americas** region tab.
 
 ## Dynamic Watchability Ranking & Tiers

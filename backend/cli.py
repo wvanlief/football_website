@@ -15,7 +15,7 @@ if project_root not in sys.path:
 
 from sqlalchemy.orm import Session
 from backend.database import Fixture, SessionLocal, Team, Tournament
-from backend.services.elo import review_elo_matches, apply_elo_matches
+from backend.services.elo import apply_elo_matches, refresh_baselines, review_elo_matches
 from backend.services.seeder import seed_database, fetch_and_seed_teams, seed_single_competition
 from backend.services.ingestion import seed_competition
 from backend.services.ingestion.team_merge import apply_clubelo_to_canonical_clubs, merge_club_aliases
@@ -62,7 +62,7 @@ def download_and_cache_badges(db: Session):
 
 
 def recalculate(db: Session, include_finished: bool = False) -> None:
-    """Rebuild what is derived from the stored matches: tables, streaks, model odds, scores and the feed.
+    """Rebuild what is derived from the stored matches: tables, streaks, baselines, model odds, scores and the feed.
 
     This is the full re-score. Finished matches keep the watchability score they
     had when they were played, unless they have none or ``include_finished`` is
@@ -71,6 +71,7 @@ def recalculate(db: Session, include_finished: bool = False) -> None:
     for tournament in db.query(Tournament).order_by(Tournament.id).all():
         recalculate_tournament_team_standings(db, tournament.id)
     recalculate_team_streaks(db)
+    refresh_baselines(db)
     fixtures = scorable_fixtures(db)
     finished = fixtures.filter(Fixture.status == "Finished")
     if not include_finished:

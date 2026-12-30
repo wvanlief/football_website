@@ -6,6 +6,7 @@
  * - resolveTimezone (user-selected zone, else the device's Intl zone, else UTC)
  * - getRatingClass, getRatingText, getRatingIcon (consistent Watchability tiers)
  * - matchCompetitionBadgeHtml (escaped competition pill, empty when unnamed)
+ * - formatElo, eloTitle, eloHtml (a team's rating, marked when it is only an estimate)
  * - showToast (debounced notification toast)
  * - openMatchDetails (modal inspector with progress bar animations & tournament routing)
  */
@@ -31,6 +32,30 @@ const COUNTRY_FLAGS = {
     "Albania": "al", "Georgia": "ge", "Ireland": "ie", "Republic of Ireland": "ie",
     "Northern Ireland": "gb-nir", "Finland": "fi", "Iceland": "is"
 };
+
+/**
+ * A team's rating as text: "1874", or "~1620 est." when elo_basis says no
+ * provider rates the team. Empty when the payload has no rating.
+ */
+function formatElo(team) {
+    if (!team || team.elo == null) return '';
+    return team.elo_basis === 'baseline' ? `~${team.elo} est.` : String(team.elo);
+}
+
+/** Tooltip that explains an estimated rating. Empty for a rated team. */
+function eloTitle(team) {
+    return team && team.elo_basis === 'baseline'
+        ? 'Estimate for the region: this team has no provider rating yet'
+        : '';
+}
+
+/** "ELO 1874" in a span, or an empty string without a rating. */
+function eloHtml(team, className) {
+    const elo = formatElo(team);
+    if (!elo) return '';
+    const title = eloTitle(team);
+    return `<span class="${className}"${title ? ` title="${title}"` : ''}>ELO ${elo}</span>`;
+}
 
 /**
  * Returns a crest/flag URL for national teams or clubs.

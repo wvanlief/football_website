@@ -6,6 +6,7 @@ from backend.services.ingestion.preflight import PreflightGuard
 from backend.services.ingestion.team_resolver import TeamResolver
 from backend.services.ingestion.fixture_upserter import FixtureUpserter, UpsertResult
 from backend.services.ingestion.team_merge import merge_club_aliases
+from backend.services.elo import refresh_baselines
 from backend.services.rescoring import rescore_upcoming
 from backend.services.providers.football_api import FootballApiProvider
 from backend.services.providers.football_data import COMPETITION_CODE_MAP, FootballDataProvider
@@ -239,6 +240,7 @@ class IngestionEngine:
         # 5. Batch Upsert Fixtures
         result = self.upserter.upsert_fixtures(db, tourney, normalized_fixtures, competition=comp)
         _merge_aliases(db)
+        refresh_baselines(db)
         rescore_upcoming(db, tournament_id=tourney.id, fixture_ids=result.settled)
         if self._fixture_request_skipped:
             result.status = "skipped"
@@ -299,6 +301,7 @@ class IngestionEngine:
             db, tournament, normalized_fixtures, competition=competition
         )
         _merge_aliases(db)
+        refresh_baselines(db)
         rescore_upcoming(db, tournament_id=tournament.id, fixture_ids=result.settled)
         db.flush()
         print(
@@ -362,6 +365,7 @@ class IngestionEngine:
             db, tournament, normalized_fixtures, competition=competition
         )
         _merge_aliases(db)
+        refresh_baselines(db)
         rescore_upcoming(db, tournament_id=tournament.id, fixture_ids=result.settled)
         db.flush()
         print(

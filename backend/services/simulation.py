@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from backend.database import Team, Tournament, TournamentTeam, Fixture
 import backend.crud.fixture as crud_fixture
 import backend.crud.team as crud_team
+from backend.services.ratings import DEFAULT_BASELINE, current_rating, rating_fields
 
 _DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 _PROBABILITIES_CACHE: dict[int, tuple[float, dict]] = {}
@@ -81,7 +82,7 @@ def simulate_group_stage(db: Session) -> dict:
             "goals_against": 0,
             "goal_difference": 0,
             "points": 0,
-            "elo": t.elo
+            "elo": current_rating(t)
         }
         
     fixtures = crud_fixture.get_fixtures_by_stage(db, "Group Stage")
@@ -263,7 +264,7 @@ def run_monte_carlo_simulation(db: Session, num_simulations: int = 5000, tournam
 
     # Load all teams and fixtures
     teams = db.query(Team).all()
-    team_dict = {t.name: {"id": t.id, "elo": t.elo, "form_score": t.form_score} for t in teams}
+    team_dict = {t.name: {"id": t.id, "form_score": t.form_score, **rating_fields(t)} for t in teams}
     
     tts = db.query(TournamentTeam).all()
     team_group_map = {tt.team_id: tt.group_name for tt in tts}
@@ -364,8 +365,8 @@ def run_monte_carlo_simulation(db: Session, num_simulations: int = 5000, tournam
             if not h or not a:
                 continue
                 
-            elo_h = elo_map.get(h_name, 1500)
-            elo_a = elo_map.get(a_name, 1500)
+            elo_h = elo_map.get(h_name, DEFAULT_BASELINE)
+            elo_a = elo_map.get(a_name, DEFAULT_BASELINE)
             
             diff = elo_h - elo_a
             p_h = 1.0 / (1.0 + 10.0 ** (-diff / 400.0))
@@ -449,8 +450,8 @@ def run_monte_carlo_simulation(db: Session, num_simulations: int = 5000, tournam
                 if not winner:
                     winner = t1_name
                 return {
-                    "team1": {"name": t1_name, "elo": int(elo_map.get(t1_name, 1500)), "group_name": team_group_map.get(team_dict[t1_name]["id"])},
-                    "team2": {"name": t2_name, "elo": int(elo_map.get(t2_name, 1500)), "group_name": team_group_map.get(team_dict[t2_name]["id"])},
+                    "team1": {"name": t1_name, "elo": int(elo_map.get(t1_name, DEFAULT_BASELINE)), "elo_basis": team_dict[t1_name]["elo_basis"], "group_name": team_group_map.get(team_dict[t1_name]["id"])},
+                    "team2": {"name": t2_name, "elo": int(elo_map.get(t2_name, DEFAULT_BASELINE)), "elo_basis": team_dict[t2_name]["elo_basis"], "group_name": team_group_map.get(team_dict[t2_name]["id"])},
                     "winner": winner,
                     "home_score": f.home_score,
                     "away_score": f.away_score,
@@ -462,8 +463,8 @@ def run_monte_carlo_simulation(db: Session, num_simulations: int = 5000, tournam
                     "match_num": match_num
                 }
 
-            elo1 = elo_map.get(t1_name, 1500)
-            elo2 = elo_map.get(t2_name, 1500)
+            elo1 = elo_map.get(t1_name, DEFAULT_BASELINE)
+            elo2 = elo_map.get(t2_name, DEFAULT_BASELINE)
             diff = elo1 - elo2
             p_t1 = 1.0 / (1.0 + 10.0 ** (-diff / 400.0))
             
@@ -511,8 +512,8 @@ def run_monte_carlo_simulation(db: Session, num_simulations: int = 5000, tournam
                 winner = t1_name if goals1 > goals2 else t2_name
                 
             return {
-                "team1": {"name": t1_name, "elo": int(elo1), "group_name": team_group_map.get(team_dict[t1_name]["id"])},
-                "team2": {"name": t2_name, "elo": int(elo2), "group_name": team_group_map.get(team_dict[t2_name]["id"])},
+                "team1": {"name": t1_name, "elo": int(elo1), "elo_basis": team_dict[t1_name]["elo_basis"], "group_name": team_group_map.get(team_dict[t1_name]["id"])},
+                "team2": {"name": t2_name, "elo": int(elo2), "elo_basis": team_dict[t2_name]["elo_basis"], "group_name": team_group_map.get(team_dict[t2_name]["id"])},
                 "winner": winner,
                 "home_score": goals1,
                 "away_score": goals2,
@@ -620,6 +621,7 @@ def run_monte_carlo_simulation(db: Session, num_simulations: int = 5000, tournam
         probabilities.append({
             "team": name,
             "elo": info["elo"],
+            "elo_basis": info["elo_basis"],
             "group_name": team_group_map.get(info["id"]),
             "group_exit_pct": round(counts["group"] / num_simulations * 100, 2),
             "r32_exit_pct": round(counts["r32"] / num_simulations * 100, 2),
@@ -652,11 +654,11 @@ def run_monte_carlo_simulation(db: Session, num_simulations: int = 5000, tournam
             # Resolve actual team details if set in the database
             if f.home_team:
                 m["team1"]["name"] = f.home_team.name
-                m["team1"]["elo"] = f.home_team.elo
+                m["team1"].update(rating_fields(f.home_team))
                 m["team1"]["group_name"] = team_group_map.get(f.home_team.id)
             if f.away_team:
                 m["team2"]["name"] = f.away_team.name
-                m["team2"]["elo"] = f.away_team.elo
+                m["team2"].update(rating_fields(f.away_team))
                 m["team2"]["group_name"] = team_group_map.get(f.away_team.id)
                 
             if f.status == "Finished":
@@ -733,8 +735,8 @@ _STAGE_TO_BRACKET_SLOT = {
 
 def _tbd_bracket_match() -> dict:
     return {
-        "team1": {"name": "TBD", "elo": 1500, "is_predicted": True},
-        "team2": {"name": "TBD", "elo": 1500, "is_predicted": True},
+        "team1": {"name": "TBD", **rating_fields(None), "is_predicted": True},
+        "team2": {"name": "TBD", **rating_fields(None), "is_predicted": True},
         "winner": "TBD",
         "home_score": None,
         "away_score": None,
@@ -794,12 +796,12 @@ def get_tournament_bracket_tree(db: Session, tournament_id: int) -> dict:
             "stage": f.stage,
             "team1": {
                 "name": team1_name,
-                "elo": f.home_team.elo if f.home_team else 1500,
+                **rating_fields(f.home_team),
                 "is_predicted": f.home_team_id is None,
             },
             "team2": {
                 "name": team2_name,
-                "elo": f.away_team.elo if f.away_team else 1500,
+                **rating_fields(f.away_team),
                 "is_predicted": f.away_team_id is None,
             },
             "home_score": f.home_score,

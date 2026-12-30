@@ -5,7 +5,8 @@ from dataclasses import asdict, dataclass, field
 from sqlalchemy.orm import Session
 
 from backend.crud.player import get_players_by_team
-from backend.database import Fixture, Team, TournamentTeam
+from backend.database import ODDS_SOURCE_BOOKMAKER, Fixture, Team, TournamentTeam
+from backend.services.ratings import current_rating, is_rated
 from backend.services.simulation import get_probabilities
 from backend.services.standings import calculate_standings
 from backend.stages import GROUP, KNOCKOUT, LATE_STAGES, LEAGUE_PHASE, canonical_stage
@@ -93,26 +94,6 @@ NEUTRAL_ODDS_SCORE = 50.0
 
 CONMEBOL_COUNTRIES = {"Argentina", "Brazil", "Uruguay", "Colombia", "Chile", "Paraguay", "Ecuador", "Peru", "Bolivia", "Venezuela", "ARG", "BRA", "URU", "COL", "CHI", "PAR", "ECU", "PER", "BOL", "VEN"}
 CONCACAF_COUNTRIES = {"USA", "Canada", "Mexico", "Costa Rica", "Jamaica", "Panama", "USA", "CAN", "MEX", "CRC", "JAM", "PAN"}
-
-
-def _has_rating(team: Team) -> bool:
-    """A missing ELO or the 1500 default means the team has no real rating."""
-    return bool(team and team.elo and team.elo != 1500)
-
-
-def get_regional_baseline_elo(team: Team, comp_name: str = "") -> float:
-    """Returns baseline ELO for unranked clubs based on region/country."""
-    if _has_rating(team):
-        return float(team.elo)
-
-    c_code = team.country_code if (team and team.country_code) else ""
-    t_name = team.name if team else ""
-
-    if c_code in CONMEBOL_COUNTRIES or "Libertadores" in comp_name or "Sudamericana" in comp_name or "Argentina" in comp_name or "Brasil" in comp_name:
-        return 1620.0
-    if c_code in CONCACAF_COUNTRIES or "MLS" in comp_name or "CONCACAF" in comp_name:
-        return 1520.0
-    return 1500.0
 
 
 def _resolve_weights(comp, weights: dict | None) -> dict:
@@ -213,8 +194,7 @@ def _persist_result(fixture: Fixture, result: WatchabilityResult) -> None:
 def score(fixture: Fixture, db: Session, weights: dict = None) -> WatchabilityResult:
     """Calculate watchability for a fixture and persist the scores on the ORM row.
 
-    Resolves weights, regional ELO baselines, and inline DB lookups, then writes
-    the scores onto the fixture.
+    Resolves weights and inline DB lookups, then writes the scores onto the fixture.
     """
     home_team = fixture.home_team
     away_team = fixture.away_team
@@ -240,9 +220,11 @@ def _compute_watchability(
 
     reasons = []
 
-    # 1. ELO Score (Proximity & Average Quality) with Regional Baselines
-    h_elo = get_regional_baseline_elo(home_team, comp_name)
-    a_elo = get_regional_baseline_elo(away_team, comp_name)
+    # 1. ELO Score (Proximity & Average Quality)
+    h_elo = float(current_rating(home_team))
+    a_elo = float(current_rating(away_team))
+    both_rated = is_rated(home_team) and is_rated(away_team)
+    neither_rated = not is_rated(home_team) and not is_rated(away_team)
 
     elo_diff = abs(h_elo - a_elo)
     # Proximity: 100 is identical ELO, 500 difference is 0.
@@ -252,17 +234,15 @@ def _compute_watchability(
     elo_avg = (h_elo + a_elo) / 2.0
     elo_quality = min(100.0, max(0.0, (elo_avg - 1400) / 7.0))  # Scale 1400-2100 to 0-100
 
-    # Default 1500 vs 1500 is missing ClubElo, not a perfectly matched fixture.
-    if h_elo == 1500.0 and a_elo == 1500.0:
+    # Two regional estimates are close because both are guesses, not because the teams are.
+    if neither_rated:
         elo_proximity = min(elo_proximity, 40.0)
 
     # ELO combined score: 70% proximity (similar strength), 30% elite clash quality
     elo_score = (elo_proximity * 0.7) + (elo_quality * 0.3)
 
-    # ELO comparisons need a real rating on both sides. A 1500 default or a
-    # regional baseline says nothing about how close two teams are.
-    both_rated = _has_rating(home_team) and _has_rating(away_team)
-
+    # Comparisons need a real rating on both sides: a regional baseline says
+    # nothing about how close two teams are.
     if both_rated and elo_diff <= 80:
         reasons.append(f"Highly competitive matchup: ELO ratings are extremely close (diff: {elo_diff}).")
     elif both_rated and elo_diff <= 180:
@@ -275,7 +255,7 @@ def _compute_watchability(
         else:
             reasons.append(f"Potential for a massive upset: {max(home_team.name, away_team.name, key=lambda t: home_team.elo if t==home_team.name else away_team.elo)} is heavily favored.")
 
-    if elo_avg > 1950:
+    if both_rated and elo_avg > 1950:
         reasons.append(f"Elite tier clash: Average ELO of both teams is exceptionally high ({int(elo_avg)}).")
 
     # 2. Betting Odds Competitiveness
@@ -296,9 +276,15 @@ def _compute_watchability(
         odds_score = (odds_proximity * 0.8) + (draw_index * 0.2)
         odds_score = min(100.0, max(0.0, odds_score))
 
-        if odds_diff < 0.4:
+        # A model price only restates the two ratings, so it is worth no more than they are.
+        from_bookmaker = latest_odds.source == ODDS_SOURCE_BOOKMAKER
+        if neither_rated and not from_bookmaker:
+            odds_score = NEUTRAL_ODDS_SCORE
+
+        compares = both_rated or from_bookmaker
+        if compares and odds_diff < 0.4:
             reasons.append("Bookmakers predict an extremely tight game with almost even odds.")
-        elif odds_diff > 2.5:
+        elif compares and odds_diff > 2.5:
             reasons.append("High odds disparity: Expect a lot of goals or a dominant display.")
 
     # 3. Form Score (Team & Player Form)

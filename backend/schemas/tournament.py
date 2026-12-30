@@ -7,6 +7,7 @@ from backend.schemas.player import PlayerOut
 class CountryDetailsResponse(BaseModel):
     name: str
     elo: int
+    elo_basis: Optional[str] = None
     logo_url: Optional[str] = None
     group_name: Optional[str] = None
     group_rank: int
@@ -24,6 +25,7 @@ class GroupDetailsResponse(BaseModel):
 class BracketTeam(BaseModel):
     name: str
     elo: int
+    elo_basis: Optional[str] = None
     group_name: Optional[str] = None
     is_predicted: Optional[bool] = False
 
@@ -53,6 +55,7 @@ class BracketResponse(BaseModel):
 class TeamProbability(BaseModel):
     team: str
     elo: int
+    elo_basis: Optional[str] = None
     group_name: Optional[str] = None
     group_exit_pct: float
     r32_exit_pct: float
@@ -71,6 +74,7 @@ class CombinedBracketResponse(BaseModel):
 class CountrySimpleOut(BaseModel):
     name: str
     elo: int
+    elo_basis: Optional[str] = None
     logo_url: Optional[str] = None
     group_name: Optional[str] = None
     competition_name: Optional[str] = None

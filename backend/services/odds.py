@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from backend.database import Competition, Fixture, FixtureOdds, Team, ODDS_SOURCE_BOOKMAKER, ODDS_SOURCE_MODEL
 from backend.utils import fetch_json_with_retry, redact_secrets
 from backend.services.ingestion.normalizer import NameNormalizer
+from backend.services.ratings import current_rating
 
 def calculate_default_odds(home_elo: int, away_elo: int, neutral_venue: bool = True, home_advantage: int = 100) -> tuple[float, float, float]:
     """
@@ -27,11 +28,6 @@ def calculate_default_odds(home_elo: int, away_elo: int, neutral_venue: bool = T
     
     return odds_home, odds_draw, odds_away
 
-def rating_for_odds(team: Team) -> int:
-    """The rating a team is priced with. Every model price reads it here."""
-    return team.elo if team.elo is not None else 1500
-
-
 def model_prices(
     home_team: Team | None, away_team: Team | None, competition: Competition | None
 ) -> tuple[float, float, float] | None:
@@ -43,8 +39,8 @@ def model_prices(
         return None
     advantage = competition.home_advantage_elo if competition else None
     return calculate_default_odds(
-        rating_for_odds(home_team),
-        rating_for_odds(away_team),
+        current_rating(home_team),
+        current_rating(away_team),
         neutral_venue=competition.neutral_venue if competition else True,
         home_advantage=advantage if advantage is not None else 100,
     )

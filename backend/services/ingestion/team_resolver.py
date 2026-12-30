@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from backend.database import Team
 from backend.crud.mapping import get_team_by_external_id, link_team_external_id
 from backend.services.ingestion.normalizer import NameNormalizer
+from backend.services.ratings import country_baseline, elo_to_form, is_rated
 
 
 def is_placeholder(name: str) -> bool:
@@ -31,7 +32,6 @@ class TeamResolver:
         raw_name: str,
         external_id: Optional[str | int] = None,
         team_type: str = "Club",
-        default_elo: int = 1500,
         country_code: Optional[str] = None,
         api_id: Optional[int] = None,
         logo_url: Optional[str] = None,
@@ -81,7 +81,9 @@ class TeamResolver:
         if not calc_country_code and canonical:
             calc_country_code = canonical[:3].upper()
 
-        form_score = round(min(95.0, max(45.0, 50.0 + (default_elo - 1500) * 0.05)), 1)
+        # An estimate until a provider rates the team. ``refresh_baselines``
+        # corrects it from the competitions the team turns out to play in.
+        elo = country_baseline(country_code if team_type == "Club" else calc_country_code)
         resolved_elo_source = elo_source or (
             "clubelo" if team_type == "Club" else "eloratings"
         )
@@ -91,8 +93,8 @@ class TeamResolver:
             country_code=calc_country_code,
             team_type=team_type,
             elo_source=resolved_elo_source,
-            elo=default_elo,
-            form_score=form_score,
+            elo=elo,
+            form_score=elo_to_form(elo),
             api_id=api_id,
             logo_url=logo_url
         )
@@ -149,7 +151,7 @@ class TeamResolver:
             return None
         if len(matches) == 1:
             return matches[0]
-        rated = [m for m in matches if m.elo and m.elo != 1500]
+        rated = [m for m in matches if is_rated(m)]
         pool = rated or matches
         with_api = [m for m in pool if m.api_id]
         pool = with_api or pool

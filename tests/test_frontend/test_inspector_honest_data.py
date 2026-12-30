@@ -33,7 +33,8 @@ const document = {
 const window = { innerWidth: 1280 };
 function getRatingClass() { return 'average'; }
 function getFlagUrl() { return '/static/badges/default.png'; }
-""" + SHARED_JS[SHARED_JS.index("function escapeHtml"):SHARED_JS.index("/**\n * Toast Notification Helper")]
+""" + SHARED_JS[SHARED_JS.index("function formatElo"):SHARED_JS.index("/**\n * Returns a crest/flag URL")] \
+    + SHARED_JS[SHARED_JS.index("function escapeHtml"):SHARED_JS.index("/**\n * Toast Notification Helper")]
 
 
 def _render(match: dict) -> str:

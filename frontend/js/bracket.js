@@ -233,7 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${match.team1.group_name ? `<span class="bracket-team-group">(Gr. ${match.team1.group_name})</span>` : ''}
                 </div>
                 <div class="team-stat-bracket">
-                    <span class="bracket-elo">ELO ${match.team1.elo}</span>
+                    ${eloHtml(match.team1, 'bracket-elo')}
                     ${isWinner1 ? '<i class="fa-solid fa-circle-check check-winner"></i>' : ''}
                 </div>
             </div>
@@ -251,7 +251,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${match.team2.group_name ? `<span class="bracket-team-group">(Gr. ${match.team2.group_name})</span>` : ''}
                 </div>
                 <div class="team-stat-bracket">
-                    <span class="bracket-elo">ELO ${match.team2.elo}</span>
+                    ${eloHtml(match.team2, 'bracket-elo')}
                     ${isWinner2 ? '<i class="fa-solid fa-circle-check check-winner"></i>' : ''}
                 </div>
             </div>
@@ -340,7 +340,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <span class="leader-team-name">${team.team}</span>
                     </div>
                 </td>
-                <td class="col-elo-leader">ELO ${team.elo}</td>
+                <td class="col-elo-leader">${eloHtml(team, 'leader-elo')}</td>
                 <td class="col-group-leader">Group ${team.group_name || '-'}</td>
                 ${makeProbCell(team.group_exit_pct)}
                 ${makeProbCell(team.r32_exit_pct)}

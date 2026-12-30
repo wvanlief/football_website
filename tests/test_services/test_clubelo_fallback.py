@@ -248,7 +248,7 @@ def test_the_log_names_the_source_and_its_age(clubelo, capsys):
 
 def _league_and_bayern(db_session, elo):
     competition = Competition(name="Bundesliga", type="League")
-    bayern = Team(name="Bayern München", team_type="Club", elo=elo, elo_source="clubelo")
+    bayern = Team(name="Bayern München", team_type="Club", elo=elo, elo_basis="provider", elo_source="clubelo")
     db_session.add_all([competition, bayern])
     db_session.commit()
     return competition, bayern

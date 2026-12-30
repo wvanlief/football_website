@@ -188,3 +188,22 @@ def test_match_modal_marks_a_missing_sub_score_instead_of_printing_null():
     # Adjacent case: stored sub-scores, including 0, still print.
     assert "<span>62%</span>" in html
     assert "<span>0%</span>" in html
+
+
+@pytest.mark.parametrize("page", sorted(CARD_BUILDERS))
+def test_a_card_marks_an_estimated_rating(page):
+    """An unrated team showed a plain "ELO 1500", as if a provider had rated it (#32)."""
+    estimated = {"name": "Santos", "elo": 1620, "elo_basis": "baseline"}
+    rated = {"name": "Flamengo", "elo": 1500, "elo_basis": "provider"}
+    (card,) = _render_cards(page, [_match(home_team=estimated, away_team=rated)])
+    assert 'title="Estimate for the region: this team has no provider rating yet">ELO ~1620 est.</span>' in card
+    assert '<span class="elo-val">ELO 1500</span>' in card
+
+
+def test_ratings_without_a_basis_or_a_number():
+    """An older feed has no elo_basis, and an open slot may have no rating at all."""
+    shown = _run_js(
+        "process.stdout.write(JSON.stringify(["
+        "formatElo({elo: 1874}), eloTitle({elo: 1874}), eloHtml({elo: 1874}, 'x'), eloHtml({}, 'x'), formatElo(null)]));"
+    )
+    assert shown == ["1874", "", '<span class="x">ELO 1874</span>', "", ""]

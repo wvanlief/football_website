@@ -35,7 +35,6 @@ from backend.services.odds import update_odds_from_api
 from backend.services.rescoring import rescore_upcoming
 from backend.services.elo import (
     approved_clubelo_names,
-    elo_to_form,
     fetch_clubelo_ratings,
     fetch_current_elo_ratings,
     fuzzy_match_candidates,
@@ -43,6 +42,7 @@ from backend.services.elo import (
     live_ratings,
     record_elo_history,
 )
+from backend.services.ratings import is_rated, set_provider_rating
 from backend.services.standings import recalculate_standings
 
 NATIONAL_TEAM_ISO_CODES = COUNTRY_ISO_MAP
@@ -297,24 +297,22 @@ def _seed_world_cup(db: Session) -> SeedResult:
     now = datetime.now(timezone.utc)
     for group, teams_list in wc["groups"].items():
         for name in teams_list:
-            elo = live_elo.get(name, 1700)
             team = resolver.resolve(
                 db,
                 provider_name="world_cup_static",
                 raw_name=name,
                 team_type="National",
-                default_elo=elo,
                 country_code=normalizer.get_country_code(name),
             )
             if not team:
                 continue
-            team.elo = elo
-            team.form_score = elo_to_form(elo)
             # Streaks come from results only (settling.refresh_team_streaks).
             team.elo_source = "eloratings"
             db.flush()
             _link_tournament_team(db, tourney.id, team.id, group_name=group)
-            record_elo_history(db, team.id, elo, now)
+            if name in live_elo:
+                set_provider_rating(team, live_elo[name])
+                record_elo_history(db, team.id, live_elo[name], now)
     db.commit()
 
     _seed_spotlight_players(db, wc.get("spotlight_players") or {})
@@ -655,10 +653,8 @@ def fetch_and_seed_teams(
         matched_elo = clubelo_ratings.get(clubelo_name)
 
         # A last known rating only fills a gap: a stored rating is newer.
-        unrated = db_team.elo in (None, 1500)
-        if matched_elo is not None and (clubelo_name in live_clubelo_ratings or unrated):
-            db_team.elo = matched_elo
-            db_team.form_score = elo_to_form(matched_elo)
+        if matched_elo is not None and (clubelo_name in live_clubelo_ratings or not is_rated(db_team)):
+            set_provider_rating(db_team, matched_elo)
             db_team.elo_source = elo_source
         db.flush()
 

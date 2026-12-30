@@ -31,6 +31,7 @@ from backend.services.enrichment import (
 )
 from backend.services.feed_builder import load_or_build_feed_cache
 from backend.services.knockout import resolve_placeholder_name
+from backend.services.ratings import current_rating, rating_fields
 from backend.services.simulation import get_probabilities
 from backend.services.standings import (
     calculate_points_needed_to_guarantee_top_2,
@@ -231,7 +232,7 @@ def get_country_details(db: Session, country_name: str, tz_str: str, tournament_
 
     if len(form_results) < 5:
         remaining = 5 - len(form_results)
-        elo = team.elo
+        elo = current_rating(team)
         if elo >= 2000:
             pad = ["W", "W", "W", "D", "W"]
         elif elo >= 1850:
@@ -274,7 +275,7 @@ def get_country_details(db: Session, country_name: str, tz_str: str, tournament_
 
     return {
         "name": team.name,
-        "elo": team.elo,
+        **rating_fields(team),
         "logo_url": team.badge_url,
         "group_name": group_name,
         "group_rank": rank,
