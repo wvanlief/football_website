@@ -8,6 +8,7 @@ from backend.crud.player import get_players_by_team
 from backend.database import Fixture, Team, TournamentTeam
 from backend.services.simulation import get_probabilities
 from backend.services.standings import calculate_standings
+from backend.stages import GROUP, KNOCKOUT, LATE_STAGES, LEAGUE_PHASE, canonical_stage
 
 _derbies_cache = None
 
@@ -161,7 +162,7 @@ def is_hot_list_eligible(fixture: Fixture, home_team: Team, away_team: Team) -> 
     European matches are eligible by default.
     Non-European matches are suppressed UNLESS:
     1. Flagged as a Major Derby (is_major_derby)
-    2. Late-stage knockout (Quarter-final, Semi-final, Final)
+    2. Late-stage knockout (LATE_STAGES: Quarter-final, Semi-final, 3rd Place, Final)
     """
     comp = fixture.tournament.competition if (fixture and fixture.tournament) else None
     comp_name = comp.name if comp else ""
@@ -180,7 +181,7 @@ def is_hot_list_eligible(fixture: Fixture, home_team: Team, away_team: Team) -> 
         if (home_team.name == t1 and away_team.name == t2) or (home_team.name == t2 and away_team.name == t1):
             return True
 
-    if fixture.stage in ("Quarter-final", "Semi-final", "Final", "3rd Place", "Finals"):
+    if canonical_stage(fixture.stage, fixture.date_utc) in LATE_STAGES:
         return True
 
     return False
@@ -394,24 +395,21 @@ def _compute_watchability(
             narrative_score = round(min(100.0, narrative_score), 1)
 
     else:
-        stage_scores = {
-            "Group Stage": 60.0,
-            "Round of 16": 75.0,
-            "Quarter-final": 88.0,
-            "Semi-final": 95.0,
-            "Final": 100.0
-        }
-        stage_score = stage_scores.get(fixture.stage, 60.0)
+        stage = canonical_stage(fixture.stage, fixture.date_utc)
         comp_prefix = f"{comp_name} " if comp_name else ""
 
-        if fixture.stage != "Group Stage":
-            narrative_score = stage_score
-            reasons.append(f"High stakes: {comp_prefix}{fixture.stage} knockout match (winner takes all).")
+        if stage.kind != GROUP:
+            narrative_score = stage.score
+            if stage.kind == KNOCKOUT:
+                reasons.append(f"High stakes: {comp_prefix}{fixture.stage} knockout match (winner takes all).")
+            elif stage is LEAGUE_PHASE:
+                reasons.append(f"{comp_prefix}League Phase match: points count towards a single table.")
         else:
             # Dynamic stakes calculation for Group Stage based on qualification probabilities
             probs = get_simulation_probabilities(fixture.tournament_id)
             group_letter = _group_letter(db, fixture.tournament_id, home_team.id)
-            reasons.append(f"Crucial {comp_prefix}Group {group_letter} clash.")
+            group_label = f"Group {group_letter}" if group_letter else "group stage"
+            reasons.append(f"Crucial {comp_prefix}{group_label} clash.")
 
             if home_team.name in probs and away_team.name in probs:
                 p_home = probs[home_team.name]
@@ -460,7 +458,7 @@ def _compute_watchability(
                         reasons.append(f"Crucial battle: {home_team.name} ({p_home:.0f}% chance) and {away_team.name} ({p_away:.0f}% chance) fight for qualification spots.")
             else:
                 # Fallback to standard baseline group stage stakes when simulation results are missing/stale
-                narrative_score = 60.0
+                narrative_score = stage.score
 
     # Apply Weights
     overall_score = (
