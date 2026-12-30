@@ -7,8 +7,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from backend.database import Competition, EloHistory, Team
-from backend.services.elo import elo_to_form, sync_ratings_for_competition
+from backend.database import Competition, EloHistory, Team, Tournament
+from backend.services.elo import elo_to_form, sync_club_ratings, sync_national_ratings
 
 SYNC_TIME = datetime(2026, 8, 12, 8, 45, tzinfo=timezone.utc)
 
@@ -39,17 +39,16 @@ def eloratings_http(monkeypatch):
     return calls
 
 
-def _sync(db_session, competition, when=SYNC_TIME):
-    """Sync, then commit, as CompetitionSyncAdapter.sync_results does."""
-    updated = sync_ratings_for_competition(db_session, competition, when)
+def _sync(db_session):
+    """Sync, then commit, as the daily update does."""
+    updated = sync_national_ratings(db_session, SYNC_TIME)
     db_session.commit()
     return updated
 
 
 def _international(db_session):
     competition = Competition(name="UEFA Nations League", type="International")
-    db_session.add(competition)
-    return competition
+    db_session.add(Tournament(competition=competition, season_name="2026/27", status="Active"))
 
 
 def _club(name, elo, country_code):
@@ -75,12 +74,14 @@ def _national(name, elo, country_code):
 
 
 def test_club_named_like_a_country_keeps_its_club_rating(db_session, eloratings_http):
-    competition = _international(db_session)
+    _international(db_session)
     monaco_club = _club("Monaco", 1717, "MON")
-    db_session.add(monaco_club)
+    france = _national("France", 2000, "FRA")
+    db_session.add_all([monaco_club, france])
     db_session.commit()
 
-    assert _sync(db_session, competition) == 0
+    assert _sync(db_session) == 1
+    assert france.elo == 2069
 
     assert monaco_club.elo == 1717
     assert monaco_club.form_score == elo_to_form(1717)
@@ -89,14 +90,14 @@ def test_club_named_like_a_country_keeps_its_club_rating(db_session, eloratings_
 
 
 def test_national_rating_goes_to_the_national_team_not_the_club(db_session, eloratings_http):
-    competition = _international(db_session)
+    _international(db_session)
     monaco_club = _club("Monaco", 1717, "MON")
     monaco_national = _national("Monaco", 1500, "MCO")
     andorra_club = _club("Andorra", 1450, "AND")
     db_session.add_all([monaco_club, monaco_national, andorra_club])
     db_session.commit()
 
-    assert _sync(db_session, competition) == 1
+    assert _sync(db_session) == 1
 
     assert monaco_national.elo == 903
     assert monaco_club.elo == 1717
@@ -106,12 +107,12 @@ def test_national_rating_goes_to_the_national_team_not_the_club(db_session, elor
 
 
 def test_national_team_still_gets_its_international_rating(db_session, eloratings_http):
-    competition = _international(db_session)
+    _international(db_session)
     france = _national("France", 2000, "FRA")
     db_session.add(france)
     db_session.commit()
 
-    assert _sync(db_session, competition) == 1
+    assert _sync(db_session) == 1
 
     assert france.elo == 2069
     assert france.form_score == elo_to_form(2069)
@@ -122,17 +123,16 @@ def test_national_team_still_gets_its_international_rating(db_session, elorating
 def test_international_sync_does_not_mark_the_daily_clubelo_sync_done(
     db_session, eloratings_http, monkeypatch
 ):
-    international = _international(db_session)
-    league = Competition(name="Ligue 1", type="League")
+    _international(db_session)
     monaco_club = _club("Monaco", 1717, "MON")
-    db_session.add_all([league, monaco_club])
+    db_session.add(monaco_club)
     db_session.commit()
     monkeypatch.setattr(
         "backend.services.elo.fetch_clubelo_ratings", lambda: {"Monaco": 1755}
     )
 
-    _sync(db_session, international)
-    updated = _sync(db_session, league, SYNC_TIME + timedelta(hours=1))
+    _sync(db_session)
+    updated = sync_club_ratings(db_session, SYNC_TIME + timedelta(hours=1))
 
     assert updated == 1
     assert monaco_club.elo == 1755

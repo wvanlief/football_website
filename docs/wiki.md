@@ -188,7 +188,7 @@ FOOTBALL_DATA_ORG_KEY=your_football_data_org_key
 ### 4.3 ELO Gating Optimization
 To prevent unnecessary external HTTP requests:
 * **Club ELO Sync (ClubElo)**: Runs in every daily update, whatever the results sync returned (`elo.sync_club_ratings`). Automatically gated to execute at most once per UTC day by checking the latest `EloHistory` records. A failed fetch writes none, so the next run tries again, and it never undoes stored results. Regional baselines are never written there, so they cannot block that sync.
-* **National ELO Sync (eloratings.net)**: Only synced during active international matches.
+* **National ELO Sync (eloratings.net)**: Runs in every daily update as well (`elo.sync_national_ratings`), with the same once-per-UTC-day gate on national teams, and only while an international competition has an active tournament.
 
 ---
 

@@ -14,7 +14,7 @@ import backend.services.rescoring as rescoring
 from backend import cli
 from backend.database import Fixture, FixtureDependency, FixtureOdds
 from backend.services import updater
-from backend.services.elo import apply_elo_matches, sync_ratings_for_competition
+from backend.services.elo import apply_elo_matches, sync_national_ratings
 from backend.services.format_adapters import CompetitionSyncAdapter
 from backend.services.ingestion.engine import IngestionEngine
 from backend.services.ingestion.fixture_upserter import FixtureUpserter
@@ -165,7 +165,7 @@ def test_daily_rating_sync_rescores_the_teams_that_moved(db_session, monkeypatch
         "backend.services.elo.fetch_current_elo_ratings", lambda: {"Spain": 1900, "Italy": 1700}
     )
 
-    assert sync_ratings_for_competition(db, comp, NOW) == 1
+    assert sync_national_ratings(db, NOW) == 1
     db.commit()
 
     db.expire_all()
@@ -186,7 +186,7 @@ def test_failed_daily_rating_sync_keeps_no_rating_without_its_scores(db_session,
     monkeypatch.setattr("backend.scoring._compute_watchability", lambda *a, **k: 1 / 0)
 
     with pytest.raises(ZeroDivisionError):
-        sync_ratings_for_competition(db, comp, NOW)
+        sync_national_ratings(db, NOW)
     db.commit()
 
     db.expire_all()
