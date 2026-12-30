@@ -27,6 +27,7 @@ Stores all team details (both club and national teams).
 * `elo_source` (String, default: `"eloratings"`): Source registry for ELO sync. Allowed values: `"clubelo"`, `"eloratings"`, `"manual"`.
 * `api_id` (Integer, unique, Nullable): API-Football club id, used to build the crest URL. Ids from other providers belong in `external_team_mappings`.
 * **Uniqueness**: The global unique constraint on `Team.name` is replaced with a composite unique constraint `uq_team_name_country` on `(name, country_code)` to allow name reuse across different countries/contexts.
+* `country_code` (String, Nullable): Empty for a club whose provider gives no country. Older club codes are often abbreviations of the name (Parma is `PAR`): read it through `country_of` in `backend/services/ingestion/club_country.py`.
 
 #### `fixtures` (Fixture)
 Stores match schedules, scores, and cached metrics.
@@ -118,11 +119,11 @@ Since ClubElo uses distinct team spellings, ELO integration uses a fuzzy-matched
    ```bash
    python -m backend.ingestor review-elo-matches
    ```
-   Generates a JSON review list at `backend/data/elo_name_review.json` fuzzy matching DB clubs against ClubElo. Match confidences below `0.85` are marked `"needs_review"`.
+   Generates a JSON review list at `backend/data/elo_name_review.json` fuzzy matching DB clubs against ClubElo. Match confidences below `0.86` are marked `"needs_review"`. Below `0.6`, or when two names are equally close, `"clubelo_name"` is empty.
    
 2. **Review and approve**:
    Open `elo_name_review.json` and change the `"status"` of correct matches to `"approved"`. Correct any club name mismatches manually (e.g. mapping `"Nottingham Forest"` to `"Forest"`).
-   Add `"reviewed_by"` to every row you decide on, approved or left at `"needs_review"`. Re-running `review-elo-matches` keeps those rows as written, and a test fails on any approval below `0.85` without the marker or any ClubElo name approved for two teams.
+   Add `"reviewed_by"` to every row you decide on, approved or left at `"needs_review"`. Re-running `review-elo-matches` keeps those rows as written, and a test fails on any approval below `0.86` without the marker or any ClubElo name approved for two teams.
    
 3. **Commit approved mappings**:
    ```bash

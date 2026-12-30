@@ -86,7 +86,8 @@ class FixtureUpserter:
                 raw_name=fixture_payload["home_team_name"],
                 external_id=fixture_payload.get("home_team_external_id"),
                 team_type="National" if (comp and comp.type == "International") else "Club",
-                api_id=fixture_payload.get("home_team_api_id")
+                api_id=fixture_payload.get("home_team_api_id"),
+                tournament_id=tournament.id if tournament else None,
             )
 
         away_team = fixture_payload.get("away_team")
@@ -97,7 +98,8 @@ class FixtureUpserter:
                 raw_name=fixture_payload["away_team_name"],
                 external_id=fixture_payload.get("away_team_external_id"),
                 team_type="National" if (comp and comp.type == "International") else "Club",
-                api_id=fixture_payload.get("away_team_api_id")
+                api_id=fixture_payload.get("away_team_api_id"),
+                tournament_id=tournament.id if tournament else None,
             )
 
         api_id = str(fixture_payload.get("api_id")) if fixture_payload.get("api_id") is not None else None

@@ -394,12 +394,12 @@ def apply_clubelo_to_canonical_clubs(
             source = f"ClubElo '{approved_name}' (approved name)"
         elif ratings:
             best, confidence = fuzzy_match_team(team.name, clubelo_names)
-            if confidence < 0.85:
+            if not best:
                 for alias, canonical in CLUB_ALIASES.items():
                     if canonical == team.name and alias in ratings:
                         best, confidence = alias, 1.0
                         break
-            if confidence >= 0.85 and best in ratings:
+            if best:
                 elo = ratings[best]
                 source = f"ClubElo '{best}' conf={confidence:.2f}"
 

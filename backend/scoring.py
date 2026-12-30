@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from backend.crud.player import get_players_by_team
 from backend.database import Fixture, Team, TournamentTeam
+from backend.services.ingestion.club_country import country_of
 from backend.services.simulation import get_probabilities
 from backend.services.standings import calculate_standings
 
@@ -104,7 +105,7 @@ def get_regional_baseline_elo(team: Team, comp_name: str = "") -> float:
     if _has_rating(team):
         return float(team.elo)
 
-    c_code = team.country_code if (team and team.country_code) else ""
+    c_code = country_of(team) or ""
     t_name = team.name if team else ""
 
     if c_code in CONMEBOL_COUNTRIES or "Libertadores" in comp_name or "Sudamericana" in comp_name or "Argentina" in comp_name or "Brasil" in comp_name:
@@ -169,7 +170,7 @@ def is_hot_list_eligible(fixture: Fixture, home_team: Team, away_team: Team) -> 
     is_non_european = comp_name in (
         "Copa Libertadores", "Copa Sudamericana", "MLS", "US Open Cup",
         "Copa Argentina", "Copa do Brasil", "CONCACAF Champions Cup"
-    ) or (home_team and home_team.country_code in CONMEBOL_COUNTRIES.union(CONCACAF_COUNTRIES))
+    ) or country_of(home_team) in CONMEBOL_COUNTRIES.union(CONCACAF_COUNTRIES)
 
     if not is_non_european:
         return True

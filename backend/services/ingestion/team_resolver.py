@@ -1,7 +1,9 @@
+from functools import wraps
 from typing import Optional
 from sqlalchemy.orm import Session
-from backend.database import Team
+from backend.database import Fixture, Team, Tournament
 from backend.crud.mapping import get_team_by_external_id, link_team_external_id
+from backend.services.ingestion.club_country import Origin, competitions_of, country_of, origin_of
 from backend.services.ingestion.normalizer import NameNormalizer
 
 
@@ -14,6 +16,22 @@ def is_placeholder(name: str) -> bool:
     if n_lower.startswith("winner") or n_lower.startswith("runner") or n_lower.startswith("loser"):
         return True
     return False
+
+
+class AmbiguousClub(Exception):
+    """Several stored clubs fit a name and nothing tells them apart. Nothing was linked or created."""
+
+
+def skip_ambiguous_clubs(normalize):
+    """Wrap a provider's ``normalize_fixture_payload``: a match with an ambiguous club is left out."""
+    @wraps(normalize)
+    def wrapper(*args, **kwargs):
+        try:
+            return normalize(*args, **kwargs)
+        except AmbiguousClub as refusal:
+            print(f"Team matching: match skipped, {refusal}")
+            return None
+    return wrapper
 
 
 class TeamResolver:
@@ -37,10 +55,16 @@ class TeamResolver:
         logo_url: Optional[str] = None,
         elo_source: Optional[str] = None,
         alt_names: Optional[list[str]] = None,
+        tournament_id: Optional[int] = None,
     ) -> Optional[Team]:
         """
         Resolves a raw API team payload to an internal database Team entity.
         Returns None for placeholder team strings.
+
+        ``country_code`` is the club's country as the provider gives it, and
+        ``tournament_id`` the tournament it plays in. A stored club of the same
+        name that plays elsewhere is another club, so a new one is created.
+        Raises ``AmbiguousClub`` when several stored clubs still fit.
         """
         if not raw_name or is_placeholder(raw_name):
             return None
@@ -64,7 +88,7 @@ class TeamResolver:
             if stripped and stripped not in candidate_names:
                 candidate_names.append(stripped)
 
-        team = self._find_existing(db, candidate_names, team_type, api_id)
+        team = self._find_existing(db, candidate_names, team_type, api_id, country_code, tournament_id)
         if team:
             if provider_name and external_id is not None:
                 link_team_external_id(db, team_id=team.id, provider_name=provider_name, external_id=external_id)
@@ -80,8 +104,6 @@ class TeamResolver:
         calc_country_code = country_code
         if not calc_country_code and team_type == "National" and canonical:
             calc_country_code = self.normalizer.get_country_code(canonical)
-        if not calc_country_code and canonical:
-            calc_country_code = canonical[:3].upper()
 
         form_score = round(min(95.0, max(45.0, 50.0 + (default_elo - 1500) * 0.05)), 1)
         resolved_elo_source = elo_source or (
@@ -112,16 +134,22 @@ class TeamResolver:
         candidate_names: list[str],
         team_type: str,
         api_id: Optional[int],
+        country_code: Optional[str],
+        tournament_id: Optional[int],
     ) -> Optional[Team]:
+        origin = Origin()
+        if team_type == "Club":
+            tournament = db.get(Tournament, tournament_id) if tournament_id else None
+            origin = origin_of([tournament.competition.name] if tournament else [], country_code)
+
+        def choose(name: str, clubs: list[Team]) -> Optional[Team]:
+            return self._choose(db, name, clubs, origin, tournament_id)
+
         seen_keys: list[str] = []
         for name in candidate_names:
             norm_name = self.normalizer.normalize(name)
-            if norm_name:
-                team = db.query(Team).filter(Team.name == norm_name).first()
-                if team:
-                    return team
-            if name != norm_name:
-                team = db.query(Team).filter(Team.name == name).first()
+            for spelling in dict.fromkeys((norm_name, name)):
+                team = choose(name, db.query(Team).filter(Team.name == spelling).all())
                 if team:
                     return team
             key = self.normalizer.lookup_key(name)
@@ -147,12 +175,38 @@ class TeamResolver:
             if club_key in seen_keys:
                 matches.append(club)
 
-        if not matches:
+        return choose(" / ".join(candidate_names), matches)
+
+    def _choose(
+        self, db: Session, name: str, clubs: list[Team], origin: Origin, tournament_id: Optional[int]
+    ) -> Optional[Team]:
+        """The one club that can be ``name``, or None when all of them play elsewhere."""
+        if not clubs:
             return None
-        if len(matches) == 1:
-            return matches[0]
-        rated = [m for m in matches if m.elo and m.elo != 1500]
-        pool = rated or matches
-        with_api = [m for m in pool if m.api_id]
-        pool = with_api or pool
-        return sorted(pool, key=lambda m: m.id)[0]
+        played = competitions_of(db, clubs)
+        fits = []
+        for club in clubs:
+            home = origin_of(played[club.id], country_of(club))
+            if not origin.conflicts_with(home):
+                fits.append(club)
+                continue
+            print(
+                f"Team matching: '{name}' is not '{club.name}' (id={club.id}), which plays in "
+                f"{', '.join(sorted(home.countries or home.confederations))}, "
+                f"not {', '.join(sorted(origin.countries or origin.confederations))}"
+            )
+        if len(fits) > 1:
+            # A match without a provider id proves nothing: it can be a leftover of an old draw (#145).
+            pairings = db.query(Fixture.home_team_id, Fixture.away_team_id).filter(
+                Fixture.tournament_id == tournament_id, Fixture.api_id.isnot(None), Fixture.api_id != ""
+            )
+            playing = {team_id for pairing in pairings for team_id in pairing}
+            fits = [club for club in fits if club.id in playing] or fits
+        if len({self.normalizer.normalize(club.name) for club in fits}) == 1:
+            # One club stored twice under a known alias, waiting for `merge-duplicate-teams`.
+            fits = [club for club in fits if club.name == self.normalizer.normalize(club.name)] or fits
+        if len(fits) > 1:
+            raise AmbiguousClub(
+                f"'{name}' can be " + " or ".join(f"'{club.name}' (id={club.id})" for club in fits)
+            )
+        return fits[0] if fits else None

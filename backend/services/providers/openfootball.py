@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from backend.utils import CACHE_TTL_SEASON_FIXTURES, fetch_json_with_retry
 from backend.services.ingestion.normalizer import NameNormalizer
-from backend.services.ingestion.team_resolver import TeamResolver
+from backend.services.ingestion.team_resolver import TeamResolver, skip_ambiguous_clubs
 
 PROVIDER_NAME = "openfootball"
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/openfootball/football.json/master"
@@ -85,6 +85,7 @@ class OpenFootballProvider:
             print(f"openfootball error fetching fixtures for {competition_name}: {exc}")
             return []
 
+    @skip_ambiguous_clubs
     def normalize_fixture_payload(
         self,
         db: Session,
@@ -116,6 +117,7 @@ class OpenFootballProvider:
             raw_name=home_name,
             external_id=home_name,
             team_type=team_type,
+            tournament_id=tournament_id,
         )
         away_team = self.team_resolver.resolve(
             db,
@@ -123,6 +125,7 @@ class OpenFootballProvider:
             raw_name=away_name,
             external_id=away_name,
             team_type=team_type,
+            tournament_id=tournament_id,
         )
 
         home_score, away_score = _parse_score(item.get("score"))

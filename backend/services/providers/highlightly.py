@@ -9,7 +9,8 @@ from urllib.parse import urlencode
 from sqlalchemy.orm import Session
 
 from backend.utils import fetch_json_with_retry
-from backend.services.ingestion.team_resolver import TeamResolver
+from backend.services.ingestion.club_country import COMPETITION_COUNTRIES
+from backend.services.ingestion.team_resolver import TeamResolver, skip_ambiguous_clubs
 from backend.services.rate_limiter import rate_limiter
 
 PROVIDER_NAME = "highlightly"
@@ -36,34 +37,6 @@ SEASON_LEAGUE_ALIASES = {
     "UEFA Conference League": ["UEFA Europa Conference League"],
 }
 
-# The name alone does not identify a national competition: Thailand also has an "FA Cup",
-# and Northern Ireland a "Premiership". Competitions not listed here have a unique name.
-COMPETITION_COUNTRIES = {
-    "Premier League": "England",
-    "FA Cup": "England",
-    "EFL Cup": "England",
-    "La Liga": "Spain",
-    "Copa del Rey": "Spain",
-    "Serie A": "Italy",
-    "Coppa Italia": "Italy",
-    "Bundesliga": "Germany",
-    "DFB Pokal": "Germany",
-    "Ligue 1": "France",
-    "Coupe de France": "France",
-    "Eredivisie": "Netherlands",
-    "KNVB Beker": "Netherlands",
-    "Primeira Liga": "Portugal",
-    "Taça de Portugal": "Portugal",
-    "Scottish Premiership": "Scotland",
-    "Belgian Pro League": "Belgium",
-    "Süper Lig": "Turkey",
-    "Major League Soccer": "USA",
-    "US Open Cup": "USA",
-    "Brasileirão Série A": "Brazil",
-    "Copa do Brasil": "Brazil",
-    "Liga Profesional Argentina": "Argentina",
-    "Copa Argentina": "Argentina",
-}
 # A match carries ``country: {code, name}``; the code is ISO 3166. Either one is enough.
 COUNTRY_SPELLINGS = {
     "England": {"england", "gb-eng"},
@@ -334,6 +307,7 @@ class HighlightlyProvider:
             return [], None, True
         return page, total, False
 
+    @skip_ambiguous_clubs
     def normalize_fixture_payload(
         self,
         db: Session,
@@ -355,6 +329,7 @@ class HighlightlyProvider:
             raw_name=home_name,
             external_id=home_ext,
             team_type=team_type,
+            tournament_id=tournament_id,
         )
         away_team = self.team_resolver.resolve(
             db,
@@ -362,6 +337,7 @@ class HighlightlyProvider:
             raw_name=away_name,
             external_id=away_ext,
             team_type=team_type,
+            tournament_id=tournament_id,
         )
         league = _league_name(item)
         stage = "League Phase" if league in LEAGUE_PHASE_NAMES else "Regular Season"

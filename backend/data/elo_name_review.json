@@ -1315,7 +1315,8 @@
     "clubelo_name": "Ferencvaros",
     "confidence": 0.85,
     "elo": 1520,
-    "status": "approved"
+    "status": "approved",
+    "reviewed_by": "agent review for #227 (offline, not checked against live ClubElo)"
   },
   {
     "api_football_name": "Derry City",

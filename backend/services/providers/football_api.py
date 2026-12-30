@@ -12,7 +12,7 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from backend.utils import fetch_json_with_retry, redact_secrets
-from backend.services.ingestion.team_resolver import TeamResolver
+from backend.services.ingestion.team_resolver import TeamResolver, skip_ambiguous_clubs
 
 PROVIDER_NAME = "football_api"
 BASE_URL = "https://v3.football.api-sports.io"
@@ -232,6 +232,7 @@ class FootballApiProvider:
             goals.get("home") is not None and goals.get("away") is not None
         )
 
+    @skip_ambiguous_clubs
     def normalize_fixture_payload(
         self,
         db: Session,
@@ -257,6 +258,7 @@ class FootballApiProvider:
             raw_name=home_name,
             external_id=home.get("id"),
             team_type=team_type,
+            tournament_id=tournament_id,
         )
         away_team = self.team_resolver.resolve(
             db,
@@ -264,6 +266,7 @@ class FootballApiProvider:
             raw_name=away_name,
             external_id=away.get("id"),
             team_type=team_type,
+            tournament_id=tournament_id,
         )
 
         league = item.get("league") or {}

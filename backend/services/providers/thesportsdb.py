@@ -20,7 +20,7 @@ from backend.crud.mapping import (
 )
 from backend.database import Competition
 from backend.services.ingestion.normalizer import NameNormalizer
-from backend.services.ingestion.team_resolver import TeamResolver
+from backend.services.ingestion.team_resolver import TeamResolver, skip_ambiguous_clubs
 
 PROVIDER_NAME = "thesportsdb"
 BASE_URL = "https://www.thesportsdb.com/api/v1/json"
@@ -361,6 +361,7 @@ class TheSportsDBProvider:
             print(f"TheSportsDB API error fetching teams for {competition_name}: {exc}")
             return []
 
+    @skip_ambiguous_clubs
     def normalize_fixture_payload(
         self,
         db: Session,
@@ -385,6 +386,7 @@ class TheSportsDBProvider:
             raw_name=home_name,
             external_id=item.get("idHomeTeam"),
             team_type=team_type,
+            tournament_id=tournament_id,
             logo_url=item.get("strHomeTeamBadge"),
         )
         away_team = self.team_resolver.resolve(
@@ -393,6 +395,7 @@ class TheSportsDBProvider:
             raw_name=away_name,
             external_id=item.get("idAwayTeam"),
             team_type=team_type,
+            tournament_id=tournament_id,
             logo_url=item.get("strAwayTeamBadge"),
         )
 

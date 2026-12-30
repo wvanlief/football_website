@@ -11,7 +11,7 @@ from backend.utils import (
 from backend.services.ingestion import NameNormalizer
 from backend.services.ingestion.club_matching import infer_fixture_from_one_club, match_club
 from backend.services.ingestion.fixture_identity import stamp_fixture
-from backend.services.ingestion.team_resolver import TeamResolver
+from backend.services.ingestion.team_resolver import TeamResolver, skip_ambiguous_clubs
 from backend.crud.mapping import (
     get_team_by_external_id,
     get_competition_by_external_id,
@@ -198,6 +198,7 @@ class FootballDataProvider:
         team_type: str = "Club",
         default_elo: int = 1500,
         elo_source: Optional[str] = None,
+        tournament_id: Optional[int] = None,
     ) -> Optional[Team]:
         """
         Resolves a raw Football-Data team dict through TeamResolver:
@@ -224,8 +225,10 @@ class FootballDataProvider:
             logo_url=crest,
             elo_source=elo_source,
             alt_names=alt_names,
+            tournament_id=tournament_id,
         )
 
+    @skip_ambiguous_clubs
     def normalize_fixture_payload(self, db: Session, item: dict, tournament_id: int, competition_type: str = "League") -> Optional[dict]:
         """
         Normalizes a raw Football-Data.org match item into findingfootball.games domain structure.
@@ -244,8 +247,8 @@ class FootballDataProvider:
         away_raw = item.get("awayTeam", {})
 
         team_type = "National" if competition_type == "International" else "Club"
-        home_team = self.resolve_team(db, home_raw, team_type=team_type)
-        away_team = self.resolve_team(db, away_raw, team_type=team_type)
+        home_team = self.resolve_team(db, home_raw, team_type=team_type, tournament_id=tournament_id)
+        away_team = self.resolve_team(db, away_raw, team_type=team_type, tournament_id=tournament_id)
 
         status_raw = item.get("status", "SCHEDULED")
         status = STATUS_MAP.get(status_raw, "Scheduled")

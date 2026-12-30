@@ -36,6 +36,7 @@ from backend.services.ingestion.engine import (
     _get_or_create_tournament,
     seed_competition,
 )
+from backend.services.ingestion.team_resolver import AmbiguousClub
 from backend.services.odds import update_odds_from_api
 from backend.services.elo import (
     approved_clubelo_names,
@@ -604,12 +605,16 @@ def fetch_and_seed_teams(
 
     print(f"Seeding {len(teams_data)} teams...")
     for t_info in teams_data:
-        db_team = provider.resolve_team(
-            db,
-            t_info,
-            team_type=team_type,
-            elo_source="manual",
-        )
+        try:
+            db_team = provider.resolve_team(
+                db,
+                t_info,
+                team_type=team_type,
+                elo_source="manual",
+            )
+        except AmbiguousClub as refusal:
+            print(f"Team matching: club skipped, {refusal}")
+            continue
         if not db_team:
             continue
         db_team.team_type = team_type
@@ -620,11 +625,9 @@ def fetch_and_seed_teams(
         if clubelo_name not in clubelo_ratings:
             raw_name = t_info.get("shortName") or t_info.get("name", "")
             country = NameNormalizer().get_country_code((t_info.get("area") or {}).get("name"))
-            clubelo_name, confidence = fuzzy_match_team(
+            clubelo_name, _confidence = fuzzy_match_team(
                 raw_name, fuzzy_match_candidates(clubelo_ratings, country)
             )
-            if confidence < 0.85:
-                clubelo_name = None
         matched_elo = clubelo_ratings.get(clubelo_name)
 
         # A last known rating only fills a gap: a stored rating is newer.
