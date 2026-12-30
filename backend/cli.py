@@ -13,7 +13,7 @@ if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
 from sqlalchemy.orm import Session
-from backend.database import Fixture, SessionLocal, Tournament
+from backend.database import Fixture, Tournament, open_session
 from backend.scoring import score
 from backend.services.elo import review_elo_matches, apply_elo_matches
 from backend.services.seeder import seed_database, fetch_and_seed_teams, seed_single_competition
@@ -79,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--league, --season, and --comp-name are required for seed-competition.")
 
     result = None
-    db = SessionLocal()
+    db = open_session()
     try:
         if args.command == "seed-wc":
             print("Seeding World Cup 2026...")

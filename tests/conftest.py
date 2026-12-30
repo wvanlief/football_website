@@ -21,7 +21,8 @@ os.environ["DATABASE_PUBLIC_URL"] = "sqlite:///:memory:"
 os.environ["TESTING"] = "True"
 os.environ["ADMIN_TOKEN"] = "test-admin-token"
 
-from backend.database import Base, get_db, SessionLocal
+from backend import database
+from backend.database import Base, get_db
 from backend.main import app
 
 _LOCAL_HOSTS = {None, "", "localhost", "127.0.0.1", "::1", "testserver"}
@@ -45,25 +46,36 @@ def no_network(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", _local_only_getaddrinfo)
 
 
-@pytest.fixture(scope="function")
-def db_session():
+@pytest.fixture(autouse=True)
+def test_engine(monkeypatch):
+    """This test's own in-memory database, where every session the app opens goes.
+
+    It has no tables until ``db_session`` creates them, so code that opens a
+    session in a test without that fixture fails instead of finding a database.
     """
-    Creates a fresh, clean in-memory database schema for each test.
-    """
-    test_engine = create_engine(
+    engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+    monkeypatch.setattr(database, "SessionLocal", sessionmaker(autocommit=False, autoflush=False, bind=engine))
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(scope="function")
+def db_session(test_engine):
+    """A session on a fresh schema in this test's database.
+
+    Code under test that opens its own session shares this one's connection, and
+    closing that session rolls the connection back: commit the rows it must see.
+    """
     Base.metadata.create_all(bind=test_engine)
-    db = TestingSessionLocal()
+    db = database.open_session()
     try:
         yield db
     finally:
         db.close()
-        Base.metadata.drop_all(bind=test_engine)
-        test_engine.dispose()
 
 
 @pytest.fixture

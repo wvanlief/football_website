@@ -1,9 +1,15 @@
+import json
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from pathlib import Path
 
 import pytest
 
+from backend import database
+from backend.database import Fixture
 from backend.routers import api_admin
+from backend.services.providers.highlightly import HighlightlyProvider
+from tests import factories
 
 
 @pytest.mark.parametrize("flag", [None, "", "0", "false", "no", "enabled"])
@@ -148,17 +154,100 @@ def test_admin_update_live_success(mock_update_live, client):
     assert data["simulation"] == "Skipped"
     mock_update_live.assert_called_once_with(mock_update_live.call_args[0][0], force=False)
 
-def test_admin_update_async_success(client):
-    response = client.post("/api/admin/update?async=true", headers={"X-Admin-Token": "test-admin-token"})
-    assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "processing"
 
-def test_admin_update_live_background_success(client):
-    response = client.post("/api/admin/update-live?background=true", headers={"X-Admin-Token": "test-admin-token"})
-    assert response.status_code == 200
-    data = response.json()
-    assert data["status"] == "processing"
+# --- background tasks: TestClient runs them before post() returns ----------------------
+
+ADMIN = {"X-Admin-Token": "test-admin-token"}
+
+
+@pytest.fixture
+def match_in_play(db_session, monkeypatch, tmp_path):
+    """A stored match that kicked off 30 minutes ago, committed so a task's own session sees it."""
+    monkeypatch.setattr("backend.services.feed_builder.CACHE_FILE_PATH", str(tmp_path / "feed.json"))
+    monkeypatch.setenv("HIGHLIGHTLY_API_KEY", "hl-test")
+    monkeypatch.setenv("FOOTBALL_DATA_ORG_KEY", "fd-test")
+    league = factories.tournament(db_session, factories.league(db_session))
+    home, away = factories.team(db_session, "Arsenal"), factories.team(db_session, "Chelsea")
+    kickoff = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=30)
+    match = factories.fixture(db_session, league, home, away, kickoff=kickoff, stamp="fd_4242",
+                              stage="Regular Season")
+    db_session.commit()
+    return match
+
+
+def _stored(match):
+    """The committed row, read back through another session."""
+    db = database.open_session()
+    try:
+        row = db.get(Fixture, match.id)
+        return row.status, row.home_score, row.away_score
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize("flag", ["async", "background"])
+def test_background_live_update_writes_the_score(client, match_in_play, monkeypatch, flag):
+    row = {
+        "id": 1,
+        "date": match_in_play.date_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "league": {"name": "Premier League"},
+        "homeTeam": {"id": 1, "name": "Arsenal"},
+        "awayTeam": {"id": 2, "name": "Chelsea"},
+        "state": {"description": "Second half", "score": {"current": "2-1"}},
+    }
+    monkeypatch.setattr(HighlightlyProvider, "fetch_matches_by_date", lambda self, date, league_name=None: [row])
+
+    response = client.post(f"/api/admin/update-live?{flag}=true", headers=ADMIN)
+
+    assert response.json()["status"] == "processing"
+    assert _stored(match_in_play) == ("Live", 2, 1)
+
+
+@pytest.mark.parametrize("flag", ["async", "background"])
+def test_background_update_settles_the_match_and_rebuilds_the_feed(client, match_in_play, monkeypatch, tmp_path, flag):
+    monkeypatch.setattr("backend.services.providers.football_data.fetch_json_with_retry", lambda *_a, **_k: {"matches": [{
+        "id": 4242,
+        "utcDate": match_in_play.date_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "status": "FINISHED",
+        "homeTeam": {"id": 57, "name": "Arsenal FC", "shortName": "Arsenal"},
+        "awayTeam": {"id": 61, "name": "Chelsea FC", "shortName": "Chelsea"},
+        "score": {"fullTime": {"home": 3, "away": 1}},
+        "competition": {"code": "PL", "name": "Premier League"},
+    }]})
+
+    response = client.post(f"/api/admin/update?{flag}=true", headers=ADMIN)
+
+    assert response.json()["status"] == "processing"
+    assert _stored(match_in_play) == ("Finished", 3, 1)
+    [cached] = json.loads((tmp_path / "feed.json").read_text(encoding="utf-8"))["fixtures"]
+    assert (cached["id"], cached["status"]) == (match_in_play.id, "Finished")
+
+
+@pytest.mark.parametrize("path, step", [
+    ("/api/admin/update", "sync_global_date_results"),
+    ("/api/admin/update-live", "sync_global_live_scores"),
+])
+def test_background_failure_keeps_nothing_and_closes_its_session(client, match_in_play, monkeypatch, capsys, path, step):
+    sessions = []
+
+    def write_then_fail(db, *_args):
+        sessions.append(db)
+        db.get(Fixture, match_in_play.id).status = "Half written"
+        db.flush()
+        raise RuntimeError("provider exploded")
+
+    monkeypatch.setattr(f"backend.services.updater.{step}", write_then_fail)
+
+    for _attempt in range(2):  # A failed task does not stop the next one from running.
+        response = client.post(f"{path}?async=true", headers=ADMIN)
+        assert response.status_code == 200
+        assert response.json()["status"] == "processing"
+
+    assert capsys.readouterr().out.count("task failed: provider exploded") == 2
+    assert _stored(match_in_play) == ("Scheduled", None, None)
+    assert sessions[0] is not sessions[1]
+    for db in sessions:
+        assert not db.in_transaction() and not list(db), "the task left its session open"
 
 def test_admin_seed_one_unauthorized_no_header(client):
     response = client.post("/api/admin/seed-one?league_id=39&confirm=true")

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 load_dotenv()
 
-from backend.database import Team, Fixture, Tournament, Competition, SessionLocal
+from backend.database import Team, Fixture, Tournament, Competition, open_session
 from backend.services.ingestion import NameNormalizer
 from backend.services.odds import update_odds_from_api, calculate_default_odds
 from backend.services.knockout import propagate_knockout_fixtures
@@ -859,7 +859,7 @@ if __name__ == "__main__":
     if args.live and args.date_from:
         parser.error("--live cannot be combined with --date-from/--date-to")
     
-    db = SessionLocal()
+    db = open_session()
     try:
         if args.date_from:
             print(f"Running Football-Data.org results backfill {args.date_from}..{args.date_to}...")

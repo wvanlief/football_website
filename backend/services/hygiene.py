@@ -278,9 +278,9 @@ def load_last_hygiene_report(report_path: Path | None = None) -> dict | None:
 
 
 def main() -> None:
-    from backend.database import SessionLocal
+    from backend.database import open_session
 
-    db = SessionLocal()
+    db = open_session()
     try:
         report = run_hygiene_report(db)
     finally:

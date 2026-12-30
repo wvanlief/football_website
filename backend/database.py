@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from sqlalchemy import create_engine, inspect, Column, Integer, String, Float, ForeignKey, DateTime, Boolean, UniqueConstraint, func, select
-from sqlalchemy.orm import column_property, declarative_base, sessionmaker, relationship
+from sqlalchemy.orm import Session, column_property, declarative_base, sessionmaker, relationship
 
 # The one place that picks the database: the app, predeploy.py and alembic/env.py all use it.
 DATABASE_URL = os.getenv("DATABASE_PUBLIC_URL") or os.getenv("DATABASE_URL", "sqlite:///./football_games.db")
@@ -333,8 +333,16 @@ def check_schema():
     if missing_columns:
         print(f"WARNING: the database is missing these columns: {', '.join(missing_columns)}. {fix}")
 
+def open_session() -> Session:
+    """Open a session, which the caller closes. All app code opens its sessions here.
+
+    SessionLocal is looked up at call time, so tests/conftest.py points every
+    caller at the test database by replacing it on this module.
+    """
+    return SessionLocal()
+
 def get_db():
-    db = SessionLocal()
+    db = open_session()
     try:
         yield db
     finally:

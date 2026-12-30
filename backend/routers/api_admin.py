@@ -3,7 +3,7 @@ import os
 from fastapi import APIRouter, Depends, Header, HTTPException, status, BackgroundTasks, Query
 from sqlalchemy.orm import Session
 
-from backend.database import get_db, SessionLocal
+from backend.database import get_db, open_session
 from backend.services import hygiene
 from backend.services.updater import (
     backfill_football_data_results,
@@ -56,7 +56,7 @@ def verify_admin_token(x_admin_token: str = Header(None, alias="X-Admin-Token"))
         )
 
 def _bg_update_results():
-    db = SessionLocal()
+    db = open_session()
     try:
         update_results_and_odds(db)
     except Exception as e:
@@ -65,7 +65,7 @@ def _bg_update_results():
         db.close()
 
 def _bg_update_live(force: bool):
-    db = SessionLocal()
+    db = open_session()
     try:
         update_live_scores(db, force=force)
     except Exception as e:
