@@ -1,10 +1,6 @@
 from sqlalchemy.orm import Session
 from backend.database import Fixture
-
-
-def has_provider_fixture_id(api_id) -> bool:
-    """True when a fixture has been stamped with a live provider id (not a draw placeholder)."""
-    return api_id is not None and str(api_id).strip() != ""
+from backend.services.ingestion.fixture_identity import unstamped_clause
 
 
 class IngestionAborted(Exception):
@@ -30,13 +26,11 @@ class PreflightGuard:
         if tournament_id is None:
             return
 
-        api_ids = [
-            row[0]
-            for row in db.query(Fixture.api_id)
-            .filter(Fixture.tournament_id == tournament_id)
-            .all()
-        ]
-        existing_count = sum(1 for api_id in api_ids if has_provider_fixture_id(api_id))
+        existing_count = (
+            db.query(Fixture)
+            .filter(Fixture.tournament_id == tournament_id, ~unstamped_clause())
+            .count()
+        )
 
         if existing_count == 0:
             return

@@ -7,7 +7,6 @@ from backend.services.ingestion.normalizer import (
 from backend.services.ingestion.preflight import (
     IngestionAborted,
     PreflightGuard,
-    has_provider_fixture_id,
 )
 from backend.services.ingestion.team_resolver import TeamResolver
 
@@ -18,7 +17,6 @@ __all__ = [
     "default_normalizer",
     "IngestionAborted",
     "PreflightGuard",
-    "has_provider_fixture_id",
     "TeamResolver",
     "FixtureUpserter",
     "UpsertResult",

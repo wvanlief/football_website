@@ -25,7 +25,7 @@ from backend.database import (
     Team,
     TournamentTeam,
 )
-from backend.services.ingestion.fixture_identity import ROUND_ROBIN_STAGES
+from backend.services.ingestion.fixture_identity import ROUND_ROBIN_STAGES, is_stamped
 from backend.services.ingestion.normalizer import TEAM_NAME_ALIASES, NameNormalizer
 from backend.services.elo import (
     elo_to_form,
@@ -103,10 +103,6 @@ def utc_day(value: datetime):
     return (value.astimezone(timezone.utc) if value.tzinfo else value).date()
 
 
-def _is_stamped(fixture: Fixture) -> bool:
-    return bool((fixture.api_id or "").strip())
-
-
 def describe_fixture(fixture: Fixture) -> str:
     home = fixture.home_team.name if fixture.home_team else "?"
     away = fixture.away_team.name if fixture.away_team else "?"
@@ -136,7 +132,7 @@ def _check_same_result(rows: list[Fixture], same_club: dict[int, int]) -> None:
 
 
 def _best_copy_first(fixture: Fixture) -> tuple:
-    return {"Finished": 0, "Live": 1}.get(fixture.status, 2), not _is_stamped(fixture), fixture.id
+    return {"Finished": 0, "Live": 1}.get(fixture.status, 2), not is_stamped(fixture.api_id), fixture.id
 
 
 def _move_odds(db: Session, kept: Fixture, other: Fixture) -> None:
@@ -205,7 +201,7 @@ def _join_copies(db: Session, rows: list[Fixture]) -> str:
         _move_odds(db, kept, other)
         _move_player_stats(db, kept, other)
         _move_bracket_links(db, kept, other)
-        stamp = None if _is_stamped(kept) else other.api_id
+        stamp = None if is_stamped(kept.api_id) else other.api_id
         db.flush()
         db.expire(other)  # Or the delete would cascade to rows that have just moved.
         db.delete(other)

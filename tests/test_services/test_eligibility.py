@@ -66,3 +66,16 @@ def test_paris_and_utc_split_a_late_kickoff(db_session):
     assert late.id not in [row["id"] for row in paris["today"]]
     paris_today = FROZEN_NOW.astimezone(ZoneInfo("Europe/Paris")).date()
     assert paris_today == (FROZEN_NOW + timedelta(hours=2)).date()
+
+
+def test_a_whitespace_stamp_is_unstamped_for_the_hide_rule(db_session):
+    """The hide rule used to accept "  " as a stamp in SQL and reject it in Python."""
+    tourney = tournament(db_session, league(db_session, name="Eligibility Blank Stamp"))
+    home, away = team(db_session, "Blank Home"), team(db_session, "Blank Away")
+    stamped = fixture(db_session, tourney, home, away, kickoff=kickoff(days=1), stamp="fd_1")
+    for blank in (None, "", "  "):
+        fixture(db_session, tourney, away, home, kickoff=kickoff(days=2), stamp=blank)
+    db_session.commit()
+
+    rows = eligible_fixtures(db_session, tournament_id=tourney.id, now_utc=FROZEN_NOW)
+    assert [row.id for row in rows] == [stamped.id]

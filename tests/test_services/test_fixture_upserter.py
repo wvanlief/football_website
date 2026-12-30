@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import pytest
 from backend.database import Competition, Tournament, Fixture, FixtureOdds, TournamentTeam, Team
 from backend.services.ingestion.fixture_upserter import FixtureUpserter
+from tests.factories import FROZEN_NOW, fixture, league, team, tournament
 
 
 def test_upsert_creates_new_fixture(db_session):
@@ -483,7 +484,7 @@ def test_unique_pairing_can_match_another_provider_stamp(db_session):
     db_session.refresh(original)
     assert created is False
     assert fixture.id == original.id
-    assert original.api_id == "hl_2"
+    assert original.api_id == "fa_1"  # Matched; Football-API outranks Highlightly.
 
 
 @pytest.mark.parametrize("stamp", ["fa_2", "hl_2"])
@@ -512,3 +513,95 @@ def test_overlay_stamp_matches_across_stages_within_window(db_session, stamp):
         datetime(2026, 9, 25, 20, tzinfo=timezone.utc), "League Phase",
     )
     assert fixture.id == near.id
+
+
+def _stamped_rows(db, name, legs):
+    """One tournament with a row per (home, away, stamp, kickoff, stage); home and away are 0 or 1."""
+    tourney = tournament(db, league(db, name=name))
+    clubs = [team(db, f"{name} A"), team(db, f"{name} B")]
+    rows = [
+        fixture(db, tourney, clubs[home], clubs[away], stamp=stamp, kickoff=when, stage=stage)
+        for home, away, stamp, when, stage in legs
+    ]
+    db.commit()
+    return tourney, clubs, rows
+
+
+def _payload(clubs, home, away, api_id, when, stage):
+    return {
+        "api_id": api_id, "home_team": clubs[home], "away_team": clubs[away],
+        "date_utc": when, "stage": stage, "status": "Scheduled",
+    }
+
+
+def test_lower_priority_provider_updates_the_row_but_not_its_stamp(db_session):
+    tourney, clubs, (row,) = _stamped_rows(
+        db_session, "Kept Stamp", [(0, 1, "fd_575331", FROZEN_NOW, "League Phase")]
+    )
+    moved = FROZEN_NOW + timedelta(hours=2)
+    for api_id in ("tsdb_7", "hl_7", "fa_7", "of_7"):
+        result = FixtureUpserter().upsert_fixtures(
+            db_session, tourney, [_payload(clubs, 0, 1, api_id, moved, "League Phase")]
+        )
+        assert (result.created, result.updated) == (0, 1)
+        assert row.api_id == "fd_575331"
+    assert row.date_utc.replace(tzinfo=timezone.utc) == moved
+
+    FixtureUpserter().upsert_fixtures(
+        db_session, tourney, [_payload(clubs, 0, 1, "fd_600000", moved, "League Phase")]
+    )
+    assert row.api_id == "fd_600000"  # The provider re-issued its own id.
+
+
+def test_two_legged_tie_and_rematch_match_again_when_the_stamp_is_refused(db_session):
+    legs = [
+        (0, 1, "fa_1", FROZEN_NOW, "League Phase"),
+        (0, 1, "fa_2", FROZEN_NOW + timedelta(days=60), "Quarter-final"),
+        (1, 0, "fa_3", FROZEN_NOW + timedelta(days=67), "Quarter-final"),
+    ]
+    tourney, clubs, rows = _stamped_rows(db_session, "Refused Legs", legs)
+    payloads = [
+        _payload(clubs, home, away, f"hl_{n}", when, stage)
+        for n, (home, away, _, when, stage) in enumerate(legs)
+    ]
+    for _ in range(2):
+        result = FixtureUpserter().upsert_fixtures(db_session, tourney, payloads)
+        assert (result.created, result.updated) == (0, 3)
+        assert [row.api_id for row in rows] == ["fa_1", "fa_2", "fa_3"]
+        assert [row.stage for row in rows] == ["League Phase", "Quarter-final", "Quarter-final"]
+
+
+def test_mislabelled_knockout_rematch_does_not_take_the_refused_league_row(db_session):
+    """Highlightly labels every Europa League match "League Phase". The league row keeps
+    its fa_ stamp, so only the kickoff tells that a February match is not that row."""
+    knockout_day = FROZEN_NOW + timedelta(days=120)
+    tourney, clubs, (league_row, knockout) = _stamped_rows(db_session, "Mislabelled Rematch", [
+        (0, 1, "fa_1", FROZEN_NOW, "League Phase"),
+        (0, 1, "fa_2", knockout_day, "Round of 16"),
+    ])
+    for api_id, when, expected in (("hl_1", FROZEN_NOW, league_row), ("hl_2", knockout_day, knockout)):
+        found, created = FixtureUpserter().upsert_fixture(
+            db_session, tourney, _payload(clubs, 0, 1, api_id, when, "League Phase")
+        )
+        assert (found.id, created) == (expected.id, False)
+    assert league_row.date_utc.replace(tzinfo=timezone.utc) == FROZEN_NOW
+
+
+@pytest.mark.parametrize("moved_leg", [0, 1])
+def test_moved_meeting_still_matches_when_stamps_are_refused(db_session, moved_leg):
+    """Scottish clubs host each other twice in one stage. The meeting that did not move
+    is ruled out first, so the moved one is not inserted again, whichever is listed first."""
+    second = FROZEN_NOW + timedelta(days=120)
+    tourney, clubs, rows = _stamped_rows(db_session, "Refused Rematch", [
+        (0, 1, "fa_1", FROZEN_NOW, "Regular Season"),
+        (0, 1, "fa_2", second, "Regular Season"),
+    ])
+    kickoffs = [FROZEN_NOW, second]
+    kickoffs[moved_leg] += timedelta(days=3)
+    payloads = [_payload(clubs, 0, 1, f"hl_{n}", when, "Regular Season") for n, when in enumerate(kickoffs)]
+    result = FixtureUpserter().upsert_fixtures(
+        db_session, tourney, payloads + payloads  # A match listed twice stays one match.
+    )
+    assert (result.created, result.updated) == (0, 4)
+    assert [row.api_id for row in rows] == ["fa_1", "fa_2"]
+    assert [row.date_utc.replace(tzinfo=timezone.utc) for row in rows] == kickoffs

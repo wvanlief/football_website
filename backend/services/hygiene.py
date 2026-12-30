@@ -14,6 +14,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from backend.database import Competition, Fixture, FixtureOdds, Tournament
+from backend.services.ingestion.fixture_identity import is_stamped
 
 REPORT_PATH = Path(__file__).resolve().parents[1] / "data" / "hygiene_report.json"
 
@@ -40,10 +41,6 @@ def _season_start_year(season_name: str | None) -> str | None:
         return None
     match = re.match(r"(\d{4})", season_name.strip())
     return match.group(1) if match else None
-
-
-def _stamped(api_id) -> bool:
-    return api_id is not None and str(api_id).strip() != ""
 
 
 def _split_seasons(db: Session) -> list[dict]:
@@ -234,11 +231,11 @@ def _european_cup_leftovers(db: Session) -> dict:
         stamped_pairs = {
             (fixture.tournament_id, fixture.home_team_id, fixture.away_team_id)
             for fixture in fixtures
-            if _stamped(fixture.api_id)
+            if is_stamped(fixture.api_id)
         }
         leftovers = 0
         for fixture in fixtures:
-            if fixture.status != "Scheduled" or _stamped(fixture.api_id):
+            if fixture.status != "Scheduled" or is_stamped(fixture.api_id):
                 continue
             pair = (fixture.tournament_id, fixture.home_team_id, fixture.away_team_id)
             if pair in stamped_pairs:

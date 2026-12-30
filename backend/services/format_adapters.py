@@ -5,6 +5,7 @@ from sqlalchemy import or_
 
 from backend.database import Team, Fixture, Tournament, Competition, FixtureOdds
 from backend.services.ingestion import NameNormalizer
+from backend.services.ingestion.fixture_identity import is_stamped
 from backend.services.odds import calculate_default_odds
 from backend.services.lifecycle import finish_fixture
 from backend.services.providers.football_data import (
@@ -462,7 +463,7 @@ class CompetitionSyncAdapter(BaseFormatAdapter):
                     )
                 if not matching_fixture:
                     continue
-                if not matching_fixture.api_id:
+                if not is_stamped(matching_fixture.api_id):
                     matching_fixture.api_id = api_match_id
                 if is_finished:
                     finish_fixture(matching_fixture, feed_h_score, feed_a_score, db, update_standings=False)

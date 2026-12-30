@@ -46,7 +46,8 @@ class FixtureUpserter:
 
     Features:
     - Matches existing fixtures by api_id, then a unique home/away pairing (a lone league-phase or
-      group row never takes a knockout rematch), then ±12 hours.
+      group row never takes a knockout rematch), then ±12 hours, then stage.
+    - Keeps the stamp of a higher-priority provider; the other fields are still updated.
     - Registers TournamentTeam associations when home/away teams are resolved.
     - Adds default FixtureOdds with date deduplication (no duplicate odds entries for the same date).
     - Settles finished fixtures through finish_fixture(). Settling is idempotent,
@@ -63,11 +64,15 @@ class FixtureUpserter:
         db: Session,
         tournament: Tournament,
         fixture_payload: Dict[str, Any],
-        competition: Optional[Competition] = None
-    ) -> Tuple[Fixture, bool]:
+        competition: Optional[Competition] = None,
+        refused: Optional[Dict[str, int]] = None,
+        create: bool = True,
+    ) -> Tuple[Optional[Fixture], bool]:
         """
         Upserts a single fixture payload into the given tournament.
-        Returns tuple of (Fixture, is_created: bool).
+        Returns tuple of (Fixture, is_created: bool). A stamp that a higher-priority
+        provider's stamp keeps out is added to ``refused``. With ``create=False`` a
+        payload that matches no row is left alone and the fixture is None.
         """
         comp = competition or (tournament.competition if tournament else None)
         provider_name = fixture_payload.get("provider_name", "football_data")
@@ -95,6 +100,19 @@ class FixtureUpserter:
                 api_id=fixture_payload.get("away_team_api_id")
             )
 
+        api_id = str(fixture_payload.get("api_id")) if fixture_payload.get("api_id") is not None else None
+        date_utc = fixture_payload.get("date_utc") or datetime.now(timezone.utc)
+        stage = fixture_payload.get("stage", "Group Stage")
+        status = fixture_payload.get("status", "Scheduled")
+        matchday = fixture_payload.get("matchday_number")
+
+        fixture = self._find_existing_fixture(
+            db, tournament, api_id, home_team, away_team, date_utc, stage, refused
+        )
+
+        if not fixture and not create:
+            return None, False
+
         # Register TournamentTeam relationships
         added_teams = set()
         for t in (home_team, away_team):
@@ -106,16 +124,6 @@ class FixtureUpserter:
                 ).first()
                 if not tt:
                     db.add(TournamentTeam(tournament_id=tournament.id, team_id=t.id))
-
-        api_id = str(fixture_payload.get("api_id")) if fixture_payload.get("api_id") is not None else None
-        date_utc = fixture_payload.get("date_utc") or datetime.now(timezone.utc)
-        stage = fixture_payload.get("stage", "Group Stage")
-        status = fixture_payload.get("status", "Scheduled")
-        matchday = fixture_payload.get("matchday_number")
-
-        fixture = self._find_existing_fixture(
-            db, tournament, api_id, home_team, away_team, date_utc, stage
-        )
 
         is_created = False
         feed_home_score = fixture_payload.get("home_score")
@@ -156,7 +164,8 @@ class FixtureUpserter:
                 fixture.stage = stage
             if matchday is not None and fixture.matchday_number != matchday:
                 fixture.matchday_number = matchday
-            stamp_fixture(fixture, api_id)
+            if not stamp_fixture(fixture, api_id) and refused is not None:
+                refused[api_id] = fixture.id
 
         # 3. Handle score settling or status updates
         if status == "Finished":
@@ -185,10 +194,11 @@ class FixtureUpserter:
         away_team: Optional[Any],
         date_utc: datetime,
         stage: Optional[str],
+        refused: Optional[Dict[str, int]] = None,
     ) -> Optional[Fixture]:
-        """Match by provider id, then a unique home/away row (no rematch possible), then stage, then kickoff window."""
+        """Match by provider id, then a unique home/away row (no rematch possible), then kickoff window, then stage."""
         return find_existing_fixture(
-            db, tournament, api_id, home_team, away_team, date_utc, stage
+            db, tournament, api_id, home_team, away_team, date_utc, stage, refused
         )
 
     def _ensure_fixture_odds(
@@ -246,10 +256,27 @@ class FixtureUpserter:
         created_count = 0
         updated_count = 0
         self.unsettled = []
+        refused: Dict[str, int] = {}
 
         fixture_payloads, refused_count = self._refuse_other_seasons(tournament, fixture_payloads, competition)
+
+        # Rows are created last. Clubs that meet twice in one stage leave two
+        # candidates, and a meeting moved to another day is only recognised once
+        # the other one is taken.
+        unmatched = []
         for payload in fixture_payloads:
-            _, is_created = self.upsert_fixture(db, tournament, payload, competition=competition)
+            fixture, _ = self.upsert_fixture(
+                db, tournament, payload, competition=competition, refused=refused, create=False
+            )
+            if fixture is None:
+                unmatched.append(payload)
+            else:
+                updated_count += 1
+
+        for payload in unmatched:
+            _, is_created = self.upsert_fixture(
+                db, tournament, payload, competition=competition, refused=refused
+            )
             if is_created:
                 created_count += 1
             else:

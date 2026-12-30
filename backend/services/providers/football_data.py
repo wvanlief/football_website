@@ -10,6 +10,7 @@ from backend.utils import (
 )
 from backend.services.ingestion import NameNormalizer
 from backend.services.ingestion.club_matching import infer_fixture_from_one_club, match_club
+from backend.services.ingestion.fixture_identity import stamp_fixture
 from backend.services.ingestion.team_resolver import TeamResolver
 from backend.crud.mapping import (
     get_team_by_external_id,
@@ -361,9 +362,7 @@ def _fixture_competition_code(fixture: Fixture) -> Optional[str]:
 def _stamp_provider_api_id(fixture: Fixture, match_id) -> None:
     if match_id is None:
         return
-    prefixed = f"fd_{match_id}"
-    if fixture.api_id != prefixed:
-        fixture.api_id = prefixed
+    stamp_fixture(fixture, f"fd_{match_id}")
 
 
 def find_fixture_for_match(

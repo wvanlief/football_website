@@ -44,6 +44,7 @@ from backend.services.providers.highlightly import (
     season_query_names,
 )
 from backend.services.ingestion.club_matching import match_fixture
+from backend.services.ingestion.fixture_identity import is_stamped
 from backend.services.ingestion.fixture_upserter import FixtureUpserter
 from backend.services.lifecycle import finish_fixture
 from backend.services.rate_limiter import rate_limiter
@@ -194,7 +195,7 @@ def _provider_stamp(prefix: str, match_id) -> str | None:
 
 
 def _stamp_blank_api_id(fixture: Fixture, stamp: str | None) -> None:
-    if stamp and not fixture.api_id:
+    if stamp and not is_stamped(fixture.api_id):
         fixture.api_id = stamp
 
 
