@@ -31,7 +31,11 @@ from backend.services.ingestion import (
     TeamResolver,
     FixtureUpserter,
 )
-from backend.services.ingestion.engine import seed_competition
+from backend.services.ingestion.engine import (
+    _get_or_create_competition,
+    _get_or_create_tournament,
+    seed_competition,
+)
 from backend.services.odds import update_odds_from_api
 from backend.services.elo import (
     approved_clubelo_names,
@@ -127,53 +131,13 @@ def seed(db: Session, config: dict) -> SeedResult:
     return SeedResult(status="error", message=f"Unknown seed kind: {kind}")
 
 
-def _get_or_create_competition(db: Session, name: str, **fields) -> Competition:
-    comp = db.query(Competition).filter(Competition.name == name).first()
-    if not comp:
-        comp = Competition(name=name, **fields)
-        db.add(comp)
-        db.flush()
-        return comp
-    for key, value in fields.items():
-        if value is not None:
-            setattr(comp, key, value)
-    db.flush()
-    return comp
-
-
-def _get_or_create_tournament(
-    db: Session,
-    competition: Competition,
-    season: str,
-    deactivate_other_seasons: bool = False,
-) -> Tournament:
-    if deactivate_other_seasons:
-        db.query(Tournament).filter(
-            Tournament.competition_id == competition.id,
-            Tournament.season_name != season,
-            Tournament.status == "Active",
-        ).update({"status": "Completed"})
-
-    tourney = db.query(Tournament).filter(
-        Tournament.competition_id == competition.id,
-        Tournament.season_name == season,
-    ).first()
-    if not tourney:
-        tourney = Tournament(competition_id=competition.id, season_name=season, status="Active")
-        db.add(tourney)
-        db.flush()
-        return tourney
-    tourney.status = "Active"
-    db.flush()
-    return tourney
-
-
 def _link_tournament_team(
     db: Session,
     tournament_id: int,
     team_id: int,
     group_name: Optional[str] = None,
 ) -> None:
+    """Register a team. A later seed owns only the group, and only when it has a value."""
     tt = db.query(TournamentTeam).filter(
         TournamentTeam.tournament_id == tournament_id,
         TournamentTeam.team_id == team_id,
@@ -433,16 +397,19 @@ def _seed_all(db: Session) -> SeedResult:
                     TournamentTeam.tournament_id == tourney.id
                 ).first()
             )
-            team_result = None
-            if teams_exist:
-                print(f"Skipping team fetch for {name}: tournament teams already exist.")
-            else:
-                team_result = fetch_and_seed_teams(
+            team_results = []
+
+            def seed_teams():
+                team_results.append(fetch_and_seed_teams(
                     db,
                     api_league_id=league_id,
                     api_season=api_season,
                     fetch_squads=False,
-                )
+                    commit=False,
+                ))
+
+            if teams_exist:
+                print(f"Skipping team fetch for {name}: tournament teams already exist.")
             fixture_result = seed_competition(
                 db=db,
                 competition_name=name,
@@ -453,10 +420,11 @@ def _seed_all(db: Session) -> SeedResult:
                 api_season=api_season,
                 home_advantage_elo=home_adv,
                 engine=engine,
+                seed_teams=None if teams_exist else seed_teams,
             )
             skipped = [
                 result.message
-                for result in (team_result, fixture_result)
+                for result in (*team_results, fixture_result)
                 if getattr(result, "status", None) == "skipped"
             ]
             if skipped:
@@ -464,6 +432,7 @@ def _seed_all(db: Session) -> SeedResult:
             else:
                 results[name] = "Seeded successfully"
         except Exception as exc:
+            db.rollback()  # Or the next competition would commit this one's half.
             print(f"Error seeding {name}: {exc}")
             results[name] = f"Error: {exc}"
 
@@ -502,7 +471,6 @@ def _seed_single(
 ) -> SeedResult:
     if league_id in DEFAULT_LEAGUES_BY_ID:
         name, comp_type, format_eng, _lid, season_str, api_season, releg_spots, home_adv = DEFAULT_LEAGUES_BY_ID[league_id]
-        fetch_and_seed_teams(db, api_league_id=league_id, api_season=api_season, fetch_squads=fetch_squads)
         upsert_res = seed_competition(
             db=db,
             competition_name=name,
@@ -513,6 +481,9 @@ def _seed_single(
             api_season=api_season,
             home_advantage_elo=home_adv,
             engine=engine,
+            seed_teams=lambda: fetch_and_seed_teams(
+                db, api_league_id=league_id, api_season=api_season, fetch_squads=fetch_squads, commit=False
+            ),
         )
         _rebuild_fixtures_feed_cache(db)
         return SeedResult(
@@ -525,9 +496,7 @@ def _seed_single(
             odds_added=getattr(upsert_res, "odds_added", 0),
         )
 
-    comp = db.query(Competition).filter(
-        (Competition.api_league_id == league_id) | (Competition.id == league_id)
-    ).first()
+    comp = db.query(Competition).filter(Competition.api_league_id == league_id).first()
     if not comp:
         return SeedResult(
             status="error",
@@ -546,21 +515,20 @@ def _seed_single(
     except (ValueError, AttributeError):
         pass
 
-    eff_api_league_id = comp.api_league_id or league_id
-    if eff_api_league_id:
-        fetch_and_seed_teams(db, api_league_id=eff_api_league_id, api_season=api_season, fetch_squads=fetch_squads)
-
     upsert_res = seed_competition(
         db=db,
         competition_name=comp.name,
         competition_type=comp.type or "League",
         format_engine=comp.format_engine or "league",
         season=season_str,
-        api_league_id=eff_api_league_id,
+        api_league_id=league_id,
         api_season=api_season,
         home_advantage_elo=comp.home_advantage_elo or 100,
         odds_api_sport_key=comp.odds_api_sport_key,
         engine=engine,
+        seed_teams=lambda: fetch_and_seed_teams(
+            db, api_league_id=league_id, api_season=api_season, fetch_squads=fetch_squads, commit=False
+        ),
     )
     _rebuild_fixtures_feed_cache(db)
     return SeedResult(
@@ -586,7 +554,7 @@ def seed_all_default_competitions(db: Session) -> dict:
 
 def seed_single_competition(db: Session, league_id: int, fetch_squads: bool = False) -> dict:
     """
-    Seeds or updates a single competition idempotently by catalog league id or Competition id.
+    Seeds or updates a single competition idempotently by catalog league id (Competition.api_league_id).
     """
     result = seed(db, {"kind": "single", "league_id": league_id, "fetch_squads": fetch_squads})
     if result.status == "error":
@@ -601,8 +569,12 @@ def fetch_and_seed_teams(
     team_type: str = "Club",
     elo_source: str = "clubelo",
     fetch_squads: bool = False,
+    commit: bool = True,
 ):
-    """Fetch teams for a covered competition from Football-Data.org and store crests on logo_url."""
+    """Fetch teams for a covered competition from Football-Data.org and store crests on logo_url.
+
+    Seeds pass ``commit=False``: they commit teams and fixtures together.
+    """
     from backend.services.providers.football_data import FootballDataProvider
 
     entry = DEFAULT_LEAGUES_BY_ID.get(api_league_id)
@@ -663,7 +635,8 @@ def fetch_and_seed_teams(
             db_team.elo_source = elo_source
         db.flush()
 
-    db.commit()
+    if commit:
+        db.commit()
     print(f"Successfully seeded teams for {competition_name} (league={api_league_id}).")
     return SeedResult(status="success")
 

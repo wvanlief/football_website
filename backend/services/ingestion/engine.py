@@ -1,9 +1,11 @@
-from typing import List, Optional, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 from sqlalchemy.orm import Session
 
+from backend.crud.mapping import link_competition_external_id
 from backend.database import Competition, Tournament, Fixture
 from backend.scoring import score
-from backend.services.ingestion.preflight import PreflightGuard
+from backend.services.ingestion.preflight import IngestionAborted, PreflightGuard
+from backend.services.ingestion.season import is_older_season
 from backend.services.ingestion.team_resolver import TeamResolver
 from backend.services.ingestion.fixture_upserter import FixtureUpserter, UpsertResult
 from backend.services.ingestion.team_merge import merge_club_aliases
@@ -11,14 +13,58 @@ from backend.services.providers.football_api import FootballApiProvider
 from backend.services.providers.football_data import COMPETITION_CODE_MAP, FootballDataProvider
 from backend.services.providers.highlightly import HighlightlyProvider
 from backend.services.providers.openfootball import OpenFootballProvider
-from backend.services.providers.thesportsdb import TheSportsDBProvider
+from backend.services.providers.thesportsdb import PROVIDER_NAME as THESPORTSDB, TheSportsDBProvider
 
 
 def _merge_aliases(db: Session) -> None:
     """Fold duplicate clubs, except those that would delete a match: a person runs that merge."""
     for line in merge_club_aliases(db, commit=False, remove_matches=False):
-        if line.startswith("Skipped") and "stored under both names" in line:
+        if line.startswith("Merged") or (line.startswith("Skipped") and "stored under both names" in line):
             print(f"Ingestion: {line}")
+
+
+def _get_or_create_competition(db: Session, name: str, **fields) -> Competition:
+    """Return the competition, created with ``fields`` when missing.
+
+    On an existing row a seed owns only ``api_league_id`` and
+    ``odds_api_sport_key``, and only when it has a value. Type, format, home
+    advantage, neutral venue, promotion and relegation spots and badge are set
+    on creation and then left alone.
+    """
+    comp = db.query(Competition).filter(Competition.name == name).first()
+    if not comp:
+        comp = Competition(name=name, **fields)
+        db.add(comp)
+    else:
+        for key in ("api_league_id", "odds_api_sport_key"):
+            if fields.get(key):
+                setattr(comp, key, fields[key])
+    db.flush()
+    return comp
+
+
+def _get_or_create_tournament(
+    db: Session, competition: Competition, season: str, *, has_fixtures: bool = True
+) -> Tournament:
+    """Return the season's tournament, created as Active when missing.
+
+    A seed sets the status only on creation, which also completes the older
+    seasons of the competition. An existing tournament and its sibling seasons
+    are left alone. Without fixtures the older seasons stay Active: a season
+    seeded before its calendar is out must not stop updates of the running one.
+    """
+    seasons = db.query(Tournament).filter(Tournament.competition_id == competition.id)
+    tourney = seasons.filter(Tournament.season_name == season).first()
+    if tourney:
+        return tourney
+    for other in seasons.filter(Tournament.status == "Active").all():
+        if has_fixtures and is_older_season(other.season_name, than=season):
+            other.status = "Completed"
+            print(f"Ingestion: {competition.name} {other.season_name} completed by the new season {season}.")
+    tourney = Tournament(competition_id=competition.id, season_name=season, status="Active")
+    db.add(tourney)
+    db.flush()
+    return tourney
 
 
 class IngestionEngine:
@@ -27,8 +73,12 @@ class IngestionEngine:
     pre-flight safety guards, team resolution, and fixture upserting.
 
     Guarantees:
-    - Zero DELETE operations (strictly additive).
+    - Seeding never deletes a fixture, odds row or rating history. An alias merge
+      may remove the duplicate club and its redundant tournament or provider
+      links, after moving everything else to the kept club. Each merge is logged.
     - Pre-flight guard checks fetched fixture count against DB to prevent data loss.
+      A seed fetches and checks first; when the check aborts, nothing has changed.
+    - A fixture that kicks off outside the tournament's season is refused and logged.
     - Fallback chain: Football-Data.org -> openfootball -> Football-API
       (competitions absent from Football-Data.org) -> Highlightly season dump
       -> TheSportsDB.
@@ -68,6 +118,7 @@ class IngestionEngine:
         api_season: int,
         db: Optional[Session] = None,
         competition: Optional[Competition] = None,
+        api_league_id: Optional[int] = None,
     ) -> Tuple[List[dict], Optional[object], str]:
         fd_fixtures = self.fd_provider.fetch_fixtures(competition_name, api_season) or []
         fd_skipped = getattr(self.fd_provider, "last_request_skipped", False) is True
@@ -104,7 +155,7 @@ class IngestionEngine:
             return of_fixtures, self.openfootball_provider, "openfootball"
 
         if competition_name not in COMPETITION_CODE_MAP:
-            league_id = competition.api_league_id if competition is not None else None
+            league_id = api_league_id or (competition.api_league_id if competition is not None else None)
             print(
                 f"Ingestion: trying Football-API for {competition_name} "
                 f"before TheSportsDB."
@@ -171,58 +222,56 @@ class IngestionEngine:
         api_season: int = 2026,
         badge: Optional[str] = None,
         home_advantage_elo: int = 100,
-        odds_api_sport_key: Optional[str] = None
+        odds_api_sport_key: Optional[str] = None,
+        seed_teams: Optional[Callable[[], Any]] = None,
     ) -> UpsertResult:
         """
         Seeds or updates a competition using the multi-provider fallback chain.
-        Creates Competition and Tournament entities if missing, runs pre-flight guard,
-        and batch-upserts normalized fixture payloads.
+        Fetches and runs the pre-flight guard first. Only then creates or updates
+        the Competition and Tournament, merges aliases and batch-upserts fixtures.
+
+        ``seed_teams`` writes the competition's teams without committing. It runs
+        after the guard, so an aborted seed does not leave them behind.
         """
-        _merge_aliases(db)
-
-        # 1. Ensure Competition exists
         comp = db.query(Competition).filter(Competition.name == competition_name).first()
-        if not comp:
-            comp = Competition(
-                name=competition_name,
-                type=competition_type,
-                format_engine=format_engine,
-                badge=badge,
-                api_league_id=api_league_id,
-                odds_api_sport_key=odds_api_sport_key,
-                home_advantage_elo=home_advantage_elo
-            )
-            db.add(comp)
-            db.flush()
-        else:
-            if api_league_id:
-                comp.api_league_id = api_league_id
-            if odds_api_sport_key:
-                comp.odds_api_sport_key = odds_api_sport_key
-
-        # 2. Ensure Tournament exists
-        tourney = db.query(Tournament).filter(
+        tourney = comp and db.query(Tournament).filter(
             Tournament.competition_id == comp.id,
             Tournament.season_name == season
         ).first()
-        if not tourney:
-            tourney = Tournament(
-                competition_id=comp.id,
-                season_name=season,
-                status="Active"
-            )
-            db.add(tourney)
-            db.flush()
-        else:
-            tourney.status = "Active"
 
-        # 3. Provider Fallback Chain: Football-Data.org -> openfootball -> Football-API -> Highlightly -> TheSportsDB
+        # 1. Provider Fallback Chain: Football-Data.org -> openfootball -> Football-API -> Highlightly -> TheSportsDB
         raw_fixtures, provider, source_name = self._collect_raw_fixtures(
-            competition_name, api_season, db=db, competition=comp
+            competition_name, api_season, db=db, competition=comp, api_league_id=api_league_id
         )
 
-        # 4. Run Pre-flight Safety Guard before team/fixture mutation
-        self.preflight.check_fixture_count(db, tourney.id, len(raw_fixtures))
+        # 2. Run Pre-flight Safety Guard before any other write
+        try:
+            self.preflight.check_fixture_count(db, tourney.id if tourney else None, len(raw_fixtures))
+        except IngestionAborted:
+            db.rollback()  # The TheSportsDB fetch may have linked its league id.
+            raise
+
+        # 3. Teams, then aliases, so that a duplicate club among them is folded too
+        if seed_teams:
+            seed_teams()
+        _merge_aliases(db)
+
+        # 4. Ensure Competition and Tournament exist
+        is_new_competition = comp is None
+        comp = _get_or_create_competition(
+            db,
+            competition_name,
+            type=competition_type,
+            format_engine=format_engine,
+            badge=badge,
+            api_league_id=api_league_id,
+            odds_api_sport_key=odds_api_sport_key,
+            home_advantage_elo=home_advantage_elo,
+        )
+        tourney = _get_or_create_tournament(db, comp, season, has_fixtures=bool(raw_fixtures))
+        if is_new_competition and provider is self.tsdb_provider and raw_fixtures[0].get("idLeague"):
+            # The fetch could not store the league id: there was no competition to link it to.
+            link_competition_external_id(db, comp.id, THESPORTSDB, raw_fixtures[0]["idLeague"])
 
         normalized_fixtures = []
         if provider:
@@ -257,7 +306,7 @@ class IngestionEngine:
         competition: Competition,
         api_season: int,
     ) -> UpsertResult:
-        """Additive Football-Data.org overlay. Never falls back to other providers or DELETE."""
+        """Additive Football-Data.org overlay. Never falls back to other providers or deletes a fixture."""
         if not getattr(self.fd_provider, "api_key", None):
             print(
                 f"Overlay: skipped for {competition.name}; Football-Data.org key is not configured."
@@ -315,7 +364,7 @@ class IngestionEngine:
         competition: Competition,
         api_season: int,
     ) -> UpsertResult:
-        """Additive TheSportsDB overlay. Never falls back to openfootball or DELETE."""
+        """Additive TheSportsDB overlay. Never falls back to openfootball or deletes a fixture."""
         raw_fixtures = self.tsdb_provider.fetch_fixtures(
             competition.name, api_season, db=db, competition=competition
         ) or []
@@ -418,6 +467,7 @@ def seed_competition(
     home_advantage_elo: int = 100,
     odds_api_sport_key: Optional[str] = None,
     engine: Optional[IngestionEngine] = None,
+    seed_teams: Optional[Callable[[], Any]] = None,
 ) -> UpsertResult:
     """Public convenience function for seeding a competition.
 
@@ -435,5 +485,6 @@ def seed_competition(
         api_season=api_season,
         badge=badge,
         home_advantage_elo=home_advantage_elo,
-        odds_api_sport_key=odds_api_sport_key
+        odds_api_sport_key=odds_api_sport_key,
+        seed_teams=seed_teams,
     )

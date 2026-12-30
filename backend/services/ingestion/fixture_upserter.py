@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from backend.database import Fixture, FixtureOdds, Tournament, TournamentTeam, Competition
 from backend.services.ingestion.fixture_identity import find_existing_fixture, stamp_fixture
+from backend.services.ingestion.season import is_outside_season
 from backend.services.ingestion.team_resolver import TeamResolver
 from backend.services.odds import calculate_default_odds
 from backend.services.lifecycle import finish_fixture
@@ -18,12 +19,15 @@ class UpsertResult:
         status: str = "success",
         message: str = "",
         unsettled: Optional[List[int]] = None,
+        refused: int = 0,
     ):
         self.created = created
         self.updated = updated
         self.odds_added = odds_added
         # Ids of fixtures reported Finished without both scores; left unsettled.
         self.unsettled = unsettled or []
+        # Payloads that kick off outside the tournament's season; not stored.
+        self.refused = refused
         self.status = status
         self.message = message
 
@@ -48,6 +52,7 @@ class FixtureUpserter:
     - Settles finished fixtures through finish_fixture(). Settling is idempotent,
       so a Finished payload is settled on every upsert. A Finished payload
       without both scores is not settled; its fixture id is reported.
+    - Refuses and logs a batch's fixtures that kick off outside the tournament's season.
     """
     def __init__(self, team_resolver: Optional[TeamResolver] = None):
         self.team_resolver = team_resolver or TeamResolver()
@@ -242,6 +247,7 @@ class FixtureUpserter:
         updated_count = 0
         self.unsettled = []
 
+        fixture_payloads, refused_count = self._refuse_other_seasons(tournament, fixture_payloads, competition)
         for payload in fixture_payloads:
             _, is_created = self.upsert_fixture(db, tournament, payload, competition=competition)
             if is_created:
@@ -254,4 +260,34 @@ class FixtureUpserter:
             created=created_count,
             updated=updated_count,
             unsettled=list(self.unsettled),
+            refused=refused_count,
         )
+
+    def _refuse_other_seasons(
+        self,
+        tournament: Optional[Tournament],
+        fixture_payloads: List[Dict[str, Any]],
+        competition: Optional[Competition],
+    ) -> Tuple[List[Dict[str, Any]], int]:
+        """Drop and log payloads outside the season. Returns (kept, number refused)."""
+        if not tournament:
+            return fixture_payloads, 0
+        kept = []
+        refused = 0
+        comp = competition or tournament.competition
+        for payload in fixture_payloads:
+            # upsert_fixture stores a payload without a date at the current time.
+            kickoff = payload.get("date_utc") or datetime.now(timezone.utc)
+            if not is_outside_season(tournament.season_name, kickoff):
+                kept.append(payload)
+                continue
+            refused += 1
+            home, away = (
+                getattr(payload.get(f"{side}_team"), "name", None) or payload.get(f"{side}_team_name") or "?"
+                for side in ("home", "away")
+            )
+            print(
+                f"Ingestion: refused {payload.get('api_id')} {home} v {away} on {kickoff:%Y-%m-%d}: "
+                f"outside the {comp.name if comp else '?'} {tournament.season_name} season."
+            )
+        return kept, refused

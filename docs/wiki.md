@@ -133,8 +133,10 @@ Since ClubElo uses distinct team spellings, ELO integration uses a fuzzy-matched
 ### Step 3.3: Seed Fixtures & Matchdays
 Once teams and ELOs are loaded, fixtures can be seeded (idempotently):
 ```bash
-python -m backend.ingestor seed-competition --league=39 --season=2026 --comp-name="Premier League" --comp-type="League" --format-engine="league"
+python -m backend.cli seed-one --league=39
 ```
+`seed-competition --season=2026` is for calendar-year competitions: it names the season "2026" and refuses matches after 31 December.
+
 This creates the tournament edition, loads game weeks, and calculates default ELO-weighted odds (incorporating ELO home advantages if `neutral_venue=False`). Running this multiple times updates existing fixture results and statuses without duplicate inserts.
 
 ### 3.4 Target Remote Database Execution
@@ -147,7 +149,7 @@ To run seeding, migrations, or database updates against the remote database (suc
 DATABASE_URL=postgresql://your-username:your-password@your-railway-host:port/railway python -m alembic upgrade head
 
 # Run seeding on remote database
-DATABASE_URL=postgresql://your-username:your-password@your-railway-host:port/railway python -m backend.ingestor seed-competition --league=39 --season=2026 --comp-name="Premier League" --comp-type="League" --format-engine="league" --odds-key="soccer_epl" --home-advantage=70
+DATABASE_URL=postgresql://your-username:your-password@your-railway-host:port/railway python -m backend.cli seed-one --league=39
 ```
 
 > [!WARNING]
