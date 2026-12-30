@@ -3,8 +3,8 @@ from typing import NamedTuple
 from dotenv import load_dotenv
 load_dotenv()
 
-from sqlalchemy import create_engine, inspect, Column, Integer, String, Float, ForeignKey, DateTime, Boolean, UniqueConstraint
-from sqlalchemy.orm import declarative_base, sessionmaker, relationship
+from sqlalchemy import create_engine, inspect, Column, Integer, String, Float, ForeignKey, DateTime, Boolean, UniqueConstraint, func, select
+from sqlalchemy.orm import column_property, declarative_base, sessionmaker, relationship
 
 # The one place that picks the database: the app, predeploy.py and alembic/env.py all use it.
 DATABASE_URL = os.getenv("DATABASE_PUBLIC_URL") or os.getenv("DATABASE_URL", "sqlite:///./football_games.db")
@@ -63,8 +63,8 @@ class Team(Base):
     country_code = Column(String, nullable=True)
     team_type = Column(String, default="National")    # "National" | "Club"
     elo_source = Column(String, default="eloratings") # "eloratings" | "clubelo" | "manual"
-    api_id = Column(Integer, nullable=True, unique=True, index=True)  # opaque local badge-cache key
-    logo_url = Column(String, nullable=True) # Custom or cached logo URL
+    api_id = Column(Integer, nullable=True, unique=True, index=True)  # API-Football club id, no other provider's
+    logo_url = Column(String, nullable=True) # Crest URL a provider supplied; the API returns badge_url
     
     # ELO & Form cache (stored on team for fast lookup)
     elo = Column(Integer, default=1500)
@@ -75,13 +75,16 @@ class Team(Base):
 
     @property
     def badge_url(self) -> str:
+        """The crest or flag to show, which the API returns as ``logo_url``."""
         if self.logo_url and self.logo_url.startswith("http"):
             return self.logo_url
-        if self.api_id:
-            return f"https://media.api-sports.io/football/teams/{self.api_id}.png"
+        if self.team_type == "Club":
+            football_api_id = self.football_api_id or self.api_id
+            if football_api_id:
+                return f"https://media.api-sports.io/football/teams/{football_api_id}.png"
         if self.logo_url:
             return self.logo_url
-        if self.country_code and len(self.country_code) == 2:
+        if self.team_type == "National" and self.country_code and len(self.country_code) == 2:
             return f"https://flagcdn.com/w80/{self.country_code.lower()}.png"
         return "/static/badges/default.png"
 
@@ -284,6 +287,15 @@ class ExternalTeamMapping(Base):
     external_id = Column(String, nullable=False, index=True)
     
     team = relationship("Team", back_populates="external_mappings")
+
+# Loaded with the team, so badge_url costs no query per team. min() because a merged club can have
+# two ids; FILTER instead of WHERE because SQLite would otherwise scan every football_api row per team.
+Team.football_api_id = column_property(
+    select(func.min(ExternalTeamMapping.external_id).filter(ExternalTeamMapping.provider_name == "football_api"))
+    .where(ExternalTeamMapping.team_id == Team.id)
+    .correlate_except(ExternalTeamMapping)
+    .scalar_subquery()
+)
 
 class ExternalCompetitionMapping(Base):
     __tablename__ = "external_competition_mappings"

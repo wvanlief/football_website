@@ -25,7 +25,7 @@ Stores the unique competition definition (persisting across seasons).
 Stores all team details (both club and national teams).
 * `team_type` (String, default: `"National"`): Differentiates between club and national teams. Allowed values: `"Club"`, `"National"`.
 * `elo_source` (String, default: `"eloratings"`): Source registry for ELO sync. Allowed values: `"clubelo"`, `"eloratings"`, `"manual"`.
-* `api_id` (Integer, unique, Nullable): Opaque local badge-cache key (`/static/badges/{api_id}.png`), not a live API-Football team id.
+* `api_id` (Integer, unique, Nullable): API-Football club id, used to build the crest URL. Ids from other providers belong in `external_team_mappings`.
 * **Uniqueness**: The global unique constraint on `Team.name` is replaced with a composite unique constraint `uq_team_name_country` on `(name, country_code)` to allow name reuse across different countries/contexts.
 
 #### `fixtures` (Fixture)

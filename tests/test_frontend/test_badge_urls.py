@@ -1,13 +1,17 @@
 from pathlib import Path
 
-from backend.database import Team
+import pytest
+from sqlalchemy import event
+
+from backend.cli import main
+from backend.database import ExternalTeamMapping, Team
+from backend.services.ingestion.team_resolver import TeamResolver
 
 from tests.conftest import replica_badge_key, replica_club
 
 GROUP_JS = Path("frontend/js/group.js").read_text(encoding="utf-8")
 REC_JS = Path("frontend/js/recommended.js").read_text(encoding="utf-8")
 SHARED_JS = Path("frontend/js/shared.js").read_text(encoding="utf-8")
-DATABASE_PY = Path("backend/database.py").read_text(encoding="utf-8")
 
 API_SPORTS_CREST_CDN = "https://media.api-sports.io/football/teams/"
 
@@ -18,19 +22,14 @@ def test_group_and_hot_list_pass_team_objects_to_get_flag_url():
     assert "getFlagUrl(match.home_team)" in GROUP_JS
     assert "getFlagUrl(match.home_team.name" not in REC_JS
     assert "getFlagUrl(match.home_team)" in REC_JS
-    assert "media.api-sports.io/football/teams/" in SHARED_JS
 
 
-def test_crest_helpers_rewrite_local_badge_paths_to_api_sports_cdn():
-    assert API_SPORTS_CREST_CDN in SHARED_JS
-    assert API_SPORTS_CREST_CDN in DATABASE_PY
-
-
-def test_served_shared_js_rewrites_local_badge_paths(client):
-    js = client.get("/js/shared.js")
-    assert js.status_code == 200
-    assert API_SPORTS_CREST_CDN in js.text
-    assert "function getFlagUrl" in js.text
+def test_the_browser_never_builds_a_provider_crest_url():
+    """#230: only the server knows which provider a club id belongs to."""
+    for path in Path("frontend/js").glob("*.js"):
+        source = path.read_text(encoding="utf-8")
+        assert "api-sports.io" not in source, path
+        assert "api_id" not in source, path
 
 
 def test_team_badge_url_prefers_http_crest_then_api_sports_cdn():
@@ -46,6 +45,9 @@ def test_team_badge_url_prefers_http_crest_then_api_sports_cdn():
     england = Team(name="England", country_code="GB", team_type="National")
     assert england.badge_url == "https://flagcdn.com/w80/gb.png"
 
+    two_letter_club = Team(name="HB", country_code="HB", team_type="Club")
+    assert two_letter_club.badge_url == "/static/badges/default.png"
+
     unknown = Team(name="Unknown")
     assert unknown.badge_url == "/static/badges/default.png"
 
@@ -55,6 +57,73 @@ def test_team_badge_url_prefers_http_crest_then_api_sports_cdn():
         logo_url="https://media.api-sports.io/football/teams/7.png",
     )
     assert legacy.badge_url == f"{API_SPORTS_CREST_CDN}7.png"
+
+
+def _mapped_team(db, name, *ids, team_type="Club", **fields):
+    team = Team(name=name, team_type=team_type, **fields)
+    db.add(team)
+    db.flush()
+    for provider, external_id in ids:
+        db.add(ExternalTeamMapping(team_id=team.id, provider_name=provider, external_id=external_id))
+        db.flush()
+    db.expire_all()
+    return team
+
+
+def test_only_an_api_football_id_builds_an_api_football_crest(db_session):
+    """#230: the id in the crest URL comes from the provider's mapping row."""
+    mapped = _mapped_team(db_session, "Buxton", ("highlightly", "6558590"), ("football_api", "7706"))
+    assert mapped.badge_url == f"{API_SPORTS_CREST_CDN}7706.png"
+
+    contradicted = _mapped_team(db_session, "Leixoes", ("football_api", "244"), api_id=999)
+    assert contradicted.badge_url == f"{API_SPORTS_CREST_CDN}244.png"
+
+    merged = _mapped_team(db_session, "Vitoria SC", ("football_api", "224"), ("football_api", "9224"))
+    assert merged.badge_url == f"{API_SPORTS_CREST_CDN}224.png"
+
+    other_providers = _mapped_team(db_session, "Annan Athletic", ("highlightly", "1"), ("football_data", "2"))
+    assert other_providers.badge_url == "/static/badges/default.png"
+
+    france = _mapped_team(db_session, "France", ("football_api", "2"), team_type="National", country_code="FRA")
+    assert france.badge_url == "/static/badges/default.png"  # The page shows the flag by name.
+
+
+def test_another_providers_id_is_not_stored_as_an_api_football_id(db_session):
+    """#230: Football-Data's club 57 is Arsenal; API-Football's club 57 is another club."""
+    resolve = TeamResolver().resolve
+    ipswich = _mapped_team(db_session, "Ipswich", api_id=57)
+
+    arsenal = resolve(db_session, "football_data", "Arsenal", external_id=57, api_id=57)
+    assert arsenal is not ipswich
+    assert arsenal.api_id is None
+    assert arsenal.badge_url == "/static/badges/default.png"
+
+    roma = resolve(db_session, "football_api", "Roma", external_id=497, api_id=497)
+    db_session.expire_all()
+    assert roma.api_id == 497
+    assert roma.badge_url == f"{API_SPORTS_CREST_CDN}497.png"
+
+
+def test_no_command_replaces_a_crest_with_an_undeployed_file():
+    """#230: cache-badges pointed logo_url, a good remote crest included, at a file Railway loses."""
+    with pytest.raises(SystemExit) as stopped:
+        main(["cache-badges"])
+    assert stopped.value.code == 2
+
+
+def test_crests_cost_no_query_per_team(db_session):
+    for number in range(1, 6):
+        _mapped_team(db_session, f"Club {number}", ("football_api", str(number)))
+    statements = []
+    engine = db_session.get_bind()
+    listener = lambda *args: statements.append(args[2])  # noqa: E731
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        crests = {team.badge_url for team in db_session.query(Team).filter(Team.name.like("Club %"))}
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+    assert crests == {f"{API_SPORTS_CREST_CDN}{number}.png" for number in range(1, 6)}
+    assert len(statements) == 1
 
 
 def test_reported_clubs_keep_their_own_badge_ids(replica_db):

@@ -1,9 +1,9 @@
 # Domain Glossary & Model Conventions (findfootball.games)
 
 ## Team Badges & Assets
-- **`logo_url`**: Canonical URL string stored on the `Team` model pointing to the team's crest image (`/static/badges/{api_id}.png` for clubs, a Football-Data.org crest URL, an API-Sports media CDN URL, or flagcdn for national teams).
-- **`badge_url`**: Resolved crest URL on `Team` for API payloads. Prefers a stored HTTP `logo_url`, then rewrites local `/static/badges/{api_id}.png` to `https://media.api-sports.io/football/teams/{api_id}.png`, then flagcdn. `api_id` is an opaque local cache key, not a live fixture-provider team id. Serving club crests from `media.api-sports.io` is allowed; that host is not used as a fixture API.
-- **Badge Caching**: Club badges already on disk under static assets are served from `/static/badges/{api_id}.png` and rewritten to the API-Sports media CDN in API payloads and `getFlagUrl`. New clubs can store a Football-Data.org crest on `logo_url`. National flags use flagcdn.
+- **`logo_url`** (column on `Team`): Crest URL that a provider supplied, such as a Football-Data.org crest. Older clubs still hold a `/static/badges/{api_id}.png` path from a removed badge download; those files are not deployed.
+- **`badge_url`**: The one rule that picks a team's crest; API payloads send it under the key `logo_url`. It prefers a stored HTTP `logo_url`. A club without one gets `https://media.api-sports.io/football/teams/{id}.png`, where the id is its `football_api` row in `external_team_mappings`, else `Team.api_id`. No other provider's id is used. Then flagcdn for national teams with a two-letter country code, then the default badge. Serving club crests from `media.api-sports.io` is allowed; that host is not used as a fixture API.
+- **Crests in the browser**: `getFlagUrl` shows the URL the API sent and never builds one from an id. When the API sends the default badge, a national team gets its flagcdn flag by name.
 
 ## Season & Date Filtering
 - **Date Anchoring**: Fixture recommendations and hot lists must filter strictly against `datetime.now(target_tz)` for active/upcoming matches, anchored to current or upcoming matchdays.
@@ -26,7 +26,7 @@
 - **TheSportsDB coverage**: Last-resort season source for cups the earlier providers miss on the free plan or published datasets — notably **UEFA Europa League** and **UEFA Conference League**.
 - **What a seed owns**: On an existing competition a seed updates only `api_league_id` and `odds_api_sport_key`, and only when it has a value. It sets a tournament's status only when it creates the tournament, which also completes the older seasons if the provider returned fixtures. It fetches and runs the pre-flight check before it writes, so an aborted seed changes nothing. Seeding never deletes a fixture, odds row or rating history; an alias merge may remove a duplicate club.
 - **Season window**: Seeds and overlays refuse and log a fixture that kicks off outside its tournament's season (`backend/services/ingestion/season.py`). "2026/27" runs from 15 June to 30 June, "2026" is the calendar year, and any other format accepts every date.
-- **Opaque identifiers**: `Team.api_id` is a denormalized local badge-cache key (`/static/badges/{api_id}.png`), not a live API-Football team id. `Competition.api_league_id` is an opaque catalog identifier (UCL remains `2` for admin seed).
+- **Opaque identifiers**: `Team.api_id` is the API-Football club id that the removed API-Football client stored. It is used for crests and never sent to a fixture provider; `TeamResolver` drops an id from any other provider. `Competition.api_league_id` is an opaque catalog identifier (UCL remains `2` for admin seed).
 - **Stamp**: Overlay writes a provider fixture id onto `Fixture.api_id` (`fd_…` from Football-Data.org, `of_…` from openfootball, `tsdb_…` from TheSportsDB, `fa_…` from Football-API, or `hl_…` from Highlightly). That is the stamp. Unstamped means `api_id` is null or blank — a local seed/draw row not linked to a provider event. Unstamped is not “unplayed”, and leftover SELECT results are not a delete list. See `docs/agents/european-cup-stamping.md`.
 
 ## Global API Sync & Quota Management

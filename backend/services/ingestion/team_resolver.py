@@ -44,6 +44,8 @@ class TeamResolver:
         """
         if not raw_name or is_placeholder(raw_name):
             return None
+        if provider_name != "football_api":
+            api_id = None  # Team.api_id holds API-Football ids, and crests are built from it.
 
         # 1. Check ExternalTeamMapping
         if provider_name and external_id is not None and str(external_id) != "0":

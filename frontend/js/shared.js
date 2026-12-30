@@ -32,41 +32,18 @@ const COUNTRY_FLAGS = {
 };
 
 /**
- * Returns a crest/flag URL for national teams or clubs.
- * Prefers stored HTTP crests, then the API-Sports media CDN keyed by api_id
- * (including rewrite of /static/badges/{id}.png), then flagcdn.
+ * Returns the crest/flag URL the server chose for a team (logo_url).
+ * The server sends the default badge for national teams, so those get a flag by name.
  */
 function getFlagUrl(target, size = 'w40') {
     if (!target) return '/static/badges/default.png';
-    let teamName = null;
-    let url = null;
-    let apiId = null;
+    const team = typeof target === 'string' ? { name: target } : target;
 
-    if (typeof target === 'object') {
-        url = target.logo_url;
-        teamName = target.name || target.team;
-        apiId = target.api_id;
-    } else if (typeof target === 'string') {
-        teamName = target;
+    if (team.logo_url && !team.logo_url.endsWith('default.png')) {
+        return team.logo_url;
     }
-
-    if (url && url.startsWith('http')) {
-        return url;
-    }
-    if (url && url.startsWith('/static/badges/') && !url.endsWith('default.png')) {
-        const matchId = url.match(/\/static\/badges\/(\d+)\.png/);
-        if (matchId) {
-            return `https://media.api-sports.io/football/teams/${matchId[1]}.png`;
-        }
-    }
-    if (apiId) {
-        return `https://media.api-sports.io/football/teams/${apiId}.png`;
-    }
-    if (teamName) {
-        const code = COUNTRY_FLAGS[teamName];
-        if (code) return `https://flagcdn.com/${size}/${code}.png`;
-    }
-    return (url && !url.endsWith('default.png')) ? url : '/static/badges/default.png';
+    const code = COUNTRY_FLAGS[team.name || team.team];
+    return code ? `https://flagcdn.com/${size}/${code}.png` : '/static/badges/default.png';
 }
 
 /**
