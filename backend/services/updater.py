@@ -1,11 +1,12 @@
 import json
 from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 load_dotenv()
 
-from backend.database import Team, Fixture, Tournament, Competition, SessionLocal
+from backend.database import Team, Fixture, Tournament, Competition, open_session
 from backend.services.ingestion import NameNormalizer
 from backend.services.elo import refresh_baselines
 from backend.services.odds import update_odds_from_api, calculate_default_odds
@@ -32,7 +33,7 @@ from backend.services.providers.football_data import (
     apply_matches_to_existing_fixtures,
     get_football_data_org_key,
 )
-from backend.services.providers.football_api import FootballApiProvider, live_score_fields as football_api_live_fields
+from backend.services.providers.football_api import FootballApiProvider
 from backend.services.providers.highlightly import (
     PAGE_LIMIT as HIGHLIGHTLY_PAGE_LIMIT,
     HighlightlyProvider,
@@ -40,30 +41,28 @@ from backend.services.providers.highlightly import (
     date_query_name as highlightly_date_query_name,
     get_highlightly_api_key,
     is_foreign_league,
-    live_score_fields as highlightly_live_fields,
     season_query_names,
 )
 from backend.services.ingestion.club_matching import match_fixture
+from backend.services.ingestion.fixture_identity import is_stamped
 from backend.services.ingestion.fixture_upserter import FixtureUpserter
-from backend.services.lifecycle import finish_fixture
+from backend.services.ingestion.normalized_match import League, NormalizedMatch, report_unknown
+from backend.services.lifecycle import record_match
 from backend.services.rate_limiter import rate_limiter
 from backend.crud.mapping import get_competition_by_external_id
 from backend.utils import fetch_json_with_retry, fetch_url_with_retry, fetch_json
 
 
-def _tournament_id_for_match(db: Session, match: dict) -> int | None:
-    competition_data = match.get("competition") or {}
+def _tournament_id_for_match(db: Session, match: NormalizedMatch) -> int | None:
+    league = match.league
     competition = None
-    external_id = competition_data.get("id")
-    if external_id is not None:
-        competition = get_competition_by_external_id(db, PROVIDER_NAME, external_id)
+    if league.id is not None:
+        competition = get_competition_by_external_id(db, PROVIDER_NAME, league.id)
 
     if competition is None:
-        code = competition_data.get("code")
-        name = competition_data.get("name")
         canonical_name = next(
-            (candidate for candidate, mapped_code in COMPETITION_CODE_MAP.items() if mapped_code == code),
-            name,
+            (candidate for candidate, mapped_code in COMPETITION_CODE_MAP.items() if mapped_code == league.code),
+            league.name,
         )
         if canonical_name:
             competition = db.query(Competition).filter(
@@ -101,7 +100,7 @@ def sync_football_data_matches(db: Session, date_from: str, date_to: str) -> tup
     print(f"Received {len(matches)} Football-Data.org matches for {date_from}..{date_to}.")
     updated = 0
     finished = 0
-    matches_by_tournament: dict[int | None, list[dict]] = {}
+    matches_by_tournament: dict[int | None, list[NormalizedMatch]] = {}
     for match in matches:
         tournament_id = _tournament_id_for_match(db, match)
         matches_by_tournament.setdefault(tournament_id, []).append(match)
@@ -188,14 +187,8 @@ def _kickoff_matches(fixture: Fixture, kickoff: datetime | None) -> bool:
     return abs(_as_utc(fixture.date_utc) - _as_utc(kickoff)) <= _KICKOFF_TOLERANCE
 
 
-def _provider_stamp(prefix: str, match_id) -> str | None:
-    if match_id is None:
-        return None
-    return f"{prefix}{match_id}"
-
-
-def _stamp_blank_api_id(fixture: Fixture, stamp: str | None) -> None:
-    if stamp and not fixture.api_id:
+def _stamp_blank_api_id(fixture: Fixture, stamp: str) -> None:
+    if not is_stamped(fixture.api_id):
         fixture.api_id = stamp
 
 
@@ -239,7 +232,7 @@ def _competitions_in_window(fixtures: list[Fixture]) -> list[Competition]:
     return competitions
 
 
-def _find_window_fixture(candidates, competition_id: int, home_name: str, away_name: str, kickoff):
+def _find_window_fixture(candidates, competition_id: int, match: NormalizedMatch):
     normalizer = NameNormalizer()
     hits = []
     for fixture in candidates:
@@ -249,9 +242,9 @@ def _find_window_fixture(candidates, competition_id: int, home_name: str, away_n
             continue
         home = fixture.home_team.name if fixture.home_team else ""
         away = fixture.away_team.name if fixture.away_team else ""
-        if not normalizer.match_names(home, home_name) or not normalizer.match_names(away, away_name):
+        if not normalizer.match_names(home, match.home.name) or not normalizer.match_names(away, match.away.name):
             continue
-        if not _kickoff_matches(fixture, kickoff):
+        if not _kickoff_matches(fixture, match.kickoff):
             continue
         hits.append(fixture)
     if len(hits) == 1:
@@ -259,13 +252,12 @@ def _find_window_fixture(candidates, competition_id: int, home_name: str, away_n
     return None
 
 
-def _highlightly_row_for_competition(fields: dict, competition: Competition, foreign: set[str]) -> bool:
+def _is_highlightly_league(league: League, competition: Competition, foreign: set[str]) -> bool:
     """Match on league name and country. Same-name leagues of another country are noted in ``foreign``."""
-    league_name = fields["league_name"]
-    if highlightly_catalog_name(league_name) != competition.name:
+    if highlightly_catalog_name(league.name) != competition.name:
         return False
-    if is_foreign_league(competition.name, fields["country"]):
-        foreign.add(f"{league_name} ({fields['country'][0]})")
+    if is_foreign_league(competition.name, league.country):
+        foreign.add(f"{league.name} ({league.country[0]})")
         return False
     return True
 
@@ -275,22 +267,20 @@ def _print_foreign_leagues(foreign: set[str]) -> None:
         print(f"Highlightly: ignored same-name leagues of other countries: {', '.join(sorted(foreign))}.")
 
 
-def _missed_competition_for_football_api(fields: dict, missed: list[Competition]) -> Competition | None:
-    league_id = fields.get("league_id")
-    league_name = fields.get("league_name") or ""
+def _missed_competition_for_football_api(league: League, missed: list[Competition]) -> Competition | None:
     for competition in missed:
-        if league_id is not None and competition.api_league_id is not None:
+        if league.id is not None and competition.api_league_id is not None:
             # The id settles it: other countries also have a "Premier League".
-            if competition.api_league_id == league_id:
+            if competition.api_league_id == league.id:
                 return competition
-        elif league_name and league_name == competition.name:
+        elif league.name and league.name == competition.name:
             return competition
     return None
 
 
-def _apply_live_fields(fixture: Fixture, fields: dict, stamp_prefix: str) -> str | None:
-    _stamp_blank_api_id(fixture, _provider_stamp(stamp_prefix, fields.get("match_id")))
-    return _write_live_score(fixture, fields["status"], fields["home_score"], fields["away_score"])
+def _apply_live_match(fixture: Fixture, match: NormalizedMatch) -> str | None:
+    _stamp_blank_api_id(fixture, match.api_id)
+    return _write_live_score(fixture, match.status, match.home_score, match.away_score)
 
 
 def _record_live_write(outcome, fixture: Fixture, patches: list, updated: int, finished: int):
@@ -336,7 +326,7 @@ def sync_global_live_scores(db: Session) -> tuple:
         return 0, 0
 
     highlightly = HighlightlyProvider()
-    days: dict[str, tuple[list[dict], bool]] = {}
+    days: dict[str, tuple[list[NormalizedMatch], list[League], bool]] = {}
     foreign: set[str] = set()
     missed: list[Competition] = []
     scored: set[int] = set()  # API-Football must not overwrite these with an older state.
@@ -356,36 +346,30 @@ def sync_global_live_scores(db: Session) -> tuple:
         for date in dates:
             if date not in days:
                 try:
-                    items = highlightly.fetch_matches_by_date(date)
-                    incomplete = highlightly.last_request_incomplete
+                    day_rows = highlightly.fetch_matches_by_date(date)
+                    days[date] = (day_rows, highlightly.last_refused, highlightly.last_request_incomplete)
                 except Exception as exc:
                     print(f"Highlightly live poll failed on {date}: {exc}")
-                    items, incomplete = [], True
-                day_rows = [fields for item in items if (fields := highlightly_live_fields(item))]
-                days[date] = (day_rows, incomplete)
-            day_rows, incomplete = days[date]
+                    days[date] = ([], [], True)
+            day_rows, refused, incomplete = days[date]
             date_rows = [
-                fields for fields in day_rows
-                if _highlightly_row_for_competition(fields, competition, foreign)
+                match for match in day_rows
+                if _is_highlightly_league(match.league, competition, foreign)
             ]
-            if incomplete or not date_rows:
+            if incomplete or not (
+                date_rows or any(_is_highlightly_league(league, competition, foreign) for league in refused)
+            ):
                 date_missed = True
             rows.extend(date_rows)
         if date_missed:
             missed.append(competition)
-        for fields in rows:
-            fixture = _find_window_fixture(
-                window,
-                competition.id,
-                fields["home_name"],
-                fields["away_name"],
-                fields["date_utc"],
-            )
+        for match in rows:
+            fixture = _find_window_fixture(window, competition.id, match)
             if fixture is None:
                 continue
-            if fields["status"] != "Scheduled":
+            if match.status in ("Live", "Finished"):
                 scored.add(fixture.id)
-            outcome = _apply_live_fields(fixture, fields, "hl_")
+            outcome = _apply_live_match(fixture, match)
             updated, finished = _record_live_write(outcome, fixture, patches, updated, finished)
     _print_foreign_leagues(foreign)
 
@@ -397,23 +381,14 @@ def sync_global_live_scores(db: Session) -> tuple:
         )
         live_rows, failed = FootballApiProvider().fetch_live_fixtures()
         if live_rows and not failed:
-            for item in live_rows:
-                fields = football_api_live_fields(item)
-                if not fields:
-                    continue
-                competition = _missed_competition_for_football_api(fields, missed)
+            for match in live_rows:
+                competition = _missed_competition_for_football_api(match.league, missed)
                 if competition is None:
                     continue
-                fixture = _find_window_fixture(
-                    window,
-                    competition.id,
-                    fields["home_name"],
-                    fields["away_name"],
-                    fields["date_utc"],
-                )
+                fixture = _find_window_fixture(window, competition.id, match)
                 if fixture is None or fixture.id in scored:
                     continue
-                outcome = _apply_live_fields(fixture, fields, "fa_")
+                outcome = _apply_live_match(fixture, match)
                 updated, finished = _record_live_write(outcome, fixture, patches, updated, finished)
 
     if db.dirty:
@@ -431,64 +406,54 @@ def _active_tournament_for_competition(db: Session, competition: Competition | N
     ).first()
 
 
-def _upsert_payloads(db: Session, grouped: dict) -> tuple[int, int]:
+def _upsert_matches(db: Session, grouped: dict[Tournament, list[NormalizedMatch]]) -> tuple[int, int]:
     upserter = FixtureUpserter()
     created = updated = 0
-    for tournament, payloads in grouped.items():
-        if not payloads:
-            continue
+    for tournament, matches in grouped.items():
         result = upserter.upsert_fixtures(
-            db, tournament, payloads, competition=tournament.competition
+            db, tournament, matches, competition=tournament.competition
         )
         created += result.created
         updated += result.updated
     return created, updated
 
 
-def _apply_football_api_date(db: Session, provider: FootballApiProvider, fixtures: list[dict]) -> tuple[int, int]:
-    grouped: dict = {}
-    for item in fixtures:
-        league = item.get("league") or {}
-        league_id = league.get("id")
+def _apply_football_api_date(db: Session, matches: list[NormalizedMatch]) -> tuple[int, int]:
+    grouped: dict[Tournament, list[NormalizedMatch]] = {}
+    for match in matches:
         competition = None
-        if league_id is not None:
+        if match.league.id is not None:
             competition = db.query(Competition).filter(
-                Competition.api_league_id == league_id
+                Competition.api_league_id == match.league.id
             ).first()
         tournament = _active_tournament_for_competition(db, competition)
-        if tournament is None:
-            continue
-        payload = provider.normalize_fixture_payload(
-            db, item, tournament.id, competition.type or "Cup"
-        )
-        if payload:
-            grouped.setdefault(tournament, []).append(payload)
-    return _upsert_payloads(db, grouped)
+        if tournament is not None:
+            grouped.setdefault(tournament, []).append(match)
+    return _upsert_matches(db, grouped)
 
 
 def _settle_from_highlightly(
-    db: Session, tournament: Tournament, rows: list[dict], fixtures: list[Fixture],
+    db: Session, tournament: Tournament, rows: list[NormalizedMatch], fixtures: list[Fixture],
     foreign: set[str],
 ) -> int:
     """Settle unfinished rows of one tournament. Never creates teams or fixtures."""
     competition = tournament.competition
     normalizer = NameNormalizer()
     settled = 0
-    for item in rows:
-        fields = highlightly_live_fields(item)
-        if not fields or fields["status"] != "Finished":
+    for match in rows:
+        if match.league.name and not _is_highlightly_league(match.league, competition, foreign):
             continue
-        if fields["league_name"] and not _highlightly_row_for_competition(fields, competition, foreign):
+        report_unknown(match)
+        if match.status != "Finished":
             continue
         fixture = match_fixture(
-            fixtures, [fields["home_name"]], [fields["away_name"]], fields["date_utc"], normalizer,
+            fixtures, [match.home.name], [match.away.name], match.kickoff, normalizer,
             any_date=competition.format_engine == "league",
         )
-        if fixture is None or fixture.status not in ("Scheduled", "Live"):
+        if fixture is None or fixture.status == "Finished" or None in (match.home_score, match.away_score):
             continue
-        if finish_fixture(fixture, fields["home_score"], fields["away_score"], db, update_standings=False):
-            _stamp_blank_api_id(fixture, _provider_stamp("hl_", fields["match_id"]))
-            fixture.date_utc = fields["date_utc"]
+        if record_match(fixture, match, db) == "finished":
+            _stamp_blank_api_id(fixture, match.api_id)
             settled += 1
     return settled
 
@@ -506,22 +471,19 @@ def _apply_highlightly_date(
     foreign: set[str] = set()
 
     def rows_of(competition, matches):
-        return [
-            item for item in matches
-            if (fields := highlightly_live_fields(item))
-            and _highlightly_row_for_competition(fields, competition, foreign)
-        ]
+        return [match for match in matches if _is_highlightly_league(match.league, competition, foreign)]
 
     matches = provider.fetch_matches_by_date(match_date)
-    incomplete = provider.last_request_incomplete
-    grouped: dict = {}
+    refused, incomplete = provider.last_refused, provider.last_request_incomplete
+    grouped: dict[Tournament, list[NormalizedMatch]] = {}
     settled = 0
     for competition in competitions:
         tournament = _active_tournament_for_competition(db, competition)
         if tournament is None:
             continue
         rows = rows_of(competition, matches)
-        if incomplete and not rows:
+        listed = rows or any(_is_highlightly_league(league, competition, foreign) for league in refused)
+        if incomplete and not listed:
             name = highlightly_date_query_name(competition.name)
             rows = rows_of(competition, provider.fetch_matches_by_date(match_date, league_name=name))
         if competition.format_engine == "league":
@@ -529,14 +491,10 @@ def _apply_highlightly_date(
             if fixtures:
                 settled += _settle_from_highlightly(db, tournament, rows, fixtures, foreign)
                 continue
-        for item in rows:
-            payload = provider.normalize_fixture_payload(
-                db, item, tournament.id, competition.type or "Cup"
-            )
-            if payload:
-                grouped.setdefault(tournament, []).append(payload)
+        if rows:
+            grouped.setdefault(tournament, []).extend(rows)
     _print_foreign_leagues(foreign)
-    created, updated = _upsert_payloads(db, grouped)
+    created, updated = _upsert_matches(db, grouped)
     return created, updated + settled
 
 
@@ -576,15 +534,12 @@ def sync_non_fd_date_overlay(db: Session, dates: list[str]) -> tuple[int, int]:
             tournament for tournament in db.query(Tournament).filter(Tournament.status == "Active").all()
             if tournament.competition and tournament.competition.name not in COMPETITION_CODE_MAP
         ]
-        if fixtures and not failed:
-            day_created, day_updated = _apply_football_api_date(db, football_api, fixtures)
-            covered_league_ids = {
-                (item.get("league") or {}).get("id") for item in fixtures
-                if (item.get("league") or {}).get("id") is not None
-            }
+        if (fixtures or football_api.last_refused) and not failed:
+            day_created, day_updated = _apply_football_api_date(db, fixtures)
+            covered_league_ids = {match.league.id for match in fixtures} | football_api.last_refused
             fallback_tournaments = [
                 tournament for tournament in active_tournaments
-                if tournament.competition.api_league_id not in covered_league_ids
+                if tournament.competition.api_league_id not in covered_league_ids - {None}
             ]
         else:
             print(
@@ -619,10 +574,22 @@ MAX_LARGE_BACKLOGS = 4
 
 
 def _overdue_fixtures(db: Session, now: datetime) -> list[Fixture]:
+    """Matches that should have a result by now.
+
+    A postponed or suspended match counts in a Football-Data.org competition: the
+    season request that settles the others also brings its new date. Highlightly
+    calls are counted per match date, and a called-off match has no result there.
+    """
     cutoff = (now - OVERDUE_AFTER).astimezone(timezone.utc).replace(tzinfo=None)
-    return db.query(Fixture).join(Tournament, Fixture.tournament_id == Tournament.id).filter(
+    return db.query(Fixture).join(Tournament, Fixture.tournament_id == Tournament.id).join(Competition).filter(
         Tournament.status == "Active",
-        Fixture.status.in_(("Scheduled", "Live")),
+        or_(
+            Fixture.status.in_(("Scheduled", "Live")),
+            and_(
+                Fixture.status.in_(("Postponed", "Suspended")),
+                Competition.name.in_(list(COMPETITION_CODE_MAP)),
+            ),
+        ),
         Fixture.date_utc < cutoff,
     ).all()
 
@@ -868,7 +835,7 @@ if __name__ == "__main__":
     if args.live and args.date_from:
         parser.error("--live cannot be combined with --date-from/--date-to")
     
-    db = SessionLocal()
+    db = open_session()
     try:
         if args.date_from:
             print(f"Running Football-Data.org results backfill {args.date_from}..{args.date_to}...")

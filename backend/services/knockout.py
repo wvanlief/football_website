@@ -11,9 +11,10 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from backend.database import Competition, Fixture, FixtureDependency, Tournament
+from backend.services.ingestion.fixture_identity import as_utc, unstamped_clause
+from backend.services.ingestion.normalized_match import ROUND_ROBIN_STAGES
 from backend.services.rescoring import rescore_fixtures, scorable_fixtures
-
-NON_KNOCKOUT_STAGES = ("Group Stage", "Regular Season", "League Phase")
+from backend.services.settling import shootout_winner
 
 NEXT_ROUND_LOOKUP = {
     73: (90, "home"), 74: (89, "home"), 75: (90, "away"), 76: (91, "home"),
@@ -27,21 +28,13 @@ NEXT_ROUND_LOOKUP = {
 }
 
 
-def _shootout_winner(fixture: Fixture) -> int | None:
-    """Winner of the penalty shootout recorded on ``fixture``, or None without one."""
-    home_pens, away_pens = fixture.home_penalty_score, fixture.away_penalty_score
-    if home_pens is None or away_pens is None or home_pens == away_pens:
-        return None
-    return fixture.home_team_id if home_pens > away_pens else fixture.away_team_id
-
-
 def _single_match_winner(fixture: Fixture) -> int | None:
     """Winner of a one-match tie from its score, then its shootout."""
     if fixture.home_score is None or fixture.away_score is None:
         return None
     if fixture.home_score != fixture.away_score:
         return fixture.home_team_id if fixture.home_score > fixture.away_score else fixture.away_team_id
-    return _shootout_winner(fixture)
+    return shootout_winner(fixture)
 
 
 def _other_leg(fixture: Fixture, leg_number: int, round_fixtures: list[Fixture]) -> Fixture | None:
@@ -75,7 +68,34 @@ def _two_legged_tie_winner(leg1: Fixture | None, leg2: Fixture) -> int | None:
     away_total = aggregate[leg2.away_team_id]
     if home_total != away_total:
         return leg2.home_team_id if home_total > away_total else leg2.away_team_id
-    return _shootout_winner(leg2)
+    return shootout_winner(leg2)
+
+
+def number_legs(db: Session, tournament_id: int) -> None:
+    """Number the two matches of each home-and-away tie by kickoff.
+
+    Providers rarely say which leg it is. A tie is two matches of the same clubs in the same
+    knockout stage with the venues swapped, so a final, a league double meeting
+    or a tie whose other match is not stored yet keeps its number. Unstamped rows
+    are left out: they are draw leftovers.
+    """
+    ties: dict[tuple, list[Fixture]] = {}
+    for fixture in db.query(Fixture).filter(
+        Fixture.tournament_id == tournament_id,
+        Fixture.stage.notin_(ROUND_ROBIN_STAGES),
+        Fixture.status != "Cancelled",
+        Fixture.home_team_id.isnot(None),
+        Fixture.away_team_id.isnot(None),
+        ~unstamped_clause(),
+    ):
+        clubs = frozenset((fixture.home_team_id, fixture.away_team_id))
+        ties.setdefault((fixture.stage, clubs), []).append(fixture)
+    for legs in ties.values():
+        if len(legs) != 2 or legs[0].home_team_id == legs[1].home_team_id:
+            continue
+        for number, leg in enumerate(sorted(legs, key=lambda leg: as_utc(leg.date_utc)), start=1):
+            if leg.leg_number != number:
+                leg.leg_number = number
 
 
 def _tie_winner(fixture: Fixture, round_fixtures: list[Fixture]) -> int | None:
@@ -126,7 +146,7 @@ def propagate_knockout_fixtures(db: Session, now: datetime | None = None):
     Does not commit.
     """
     db.flush()
-    is_result = and_(Fixture.status == "Finished", Fixture.stage.notin_(NON_KNOCKOUT_STAGES))
+    is_result = and_(Fixture.status == "Finished", Fixture.stage.notin_(ROUND_ROBIN_STAGES))
 
     dependencies = defaultdict(list)
     tournament_ids = set()
@@ -167,7 +187,7 @@ def propagate_knockout_fixtures(db: Session, now: datetime | None = None):
     rounds = defaultdict(list)
     for f in fixtures:
         rounds[(f.tournament_id, f.stage)].append(f)
-    results = [f for f in fixtures if f.status == "Finished" and f.stage not in NON_KNOCKOUT_STAGES]
+    results = [f for f in fixtures if f.status == "Finished" and f.stage not in ROUND_ROBIN_STAGES]
 
     modified_fixtures = {}
 

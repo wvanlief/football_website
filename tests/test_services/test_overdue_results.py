@@ -6,6 +6,7 @@ import pytest
 
 from backend.database import Competition, ExternalTeamMapping, Fixture, Team, Tournament
 from backend.services import updater
+from backend.services.providers import football_data, highlightly
 from backend.services.providers.football_api import FootballApiProvider
 from backend.services.providers.football_data import (
     FootballDataProvider,
@@ -55,11 +56,11 @@ def _fd(match_id, home, away, when, score=(2, 1), status="FINISHED", code="FL1")
     def side(value):
         ext, name, short = value
         return {"id": ext, "name": name, "shortName": short}
-    return {
+    return football_data.normalize_match({
         "id": match_id, "utcDate": when.strftime("%Y-%m-%dT%H:%M:%SZ"), "status": status,
         "competition": {"code": code}, "homeTeam": side(home), "awayTeam": side(away),
         "score": {"fullTime": {"home": score[0], "away": score[1]}},
-    }
+    })
 
 
 def _hl(match_id, league, home, away, when, score="2 - 1", state="Finished"):
@@ -79,6 +80,7 @@ def _hl(match_id, league, home, away, when, score="2 - 1", state="Finished"):
     ("EC Vitória", "Vitória", "Vitoria", "Porto Vitória"),
     ("AZ", "AZ", "AZ Alkmaar", "Brazil"),
     ("Stade Rennais FC 1901", "Stade Rennais", "Rennes", None),
+    ("Unlisted Spelling", "Unlisted", "Rennes", None),
     ("CA Mineiro", "Mineiro", "Atletico-MG", "America Mineiro"),
 ])
 def test_provider_club_spelling_settles_the_fixture(db_session, official, short, stored, decoy):
@@ -124,7 +126,7 @@ def test_unknown_club_is_not_inferred_outside_the_kickoff_window_or_role(db_sess
 
     result = apply_matches_to_existing_fixtures(
         db_session,
-        [_fd(1, (10, "Stade Rennais FC 1901", "Stade Rennais"), (20, "Lille OSC", "Lille"),
+        [_fd(1, (10, "Unlisted Spelling", "Unlisted"), (20, "Lille OSC", "Lille"),
              NOW - timedelta(days=2))],
         tourney.id,
     )
@@ -273,7 +275,7 @@ def test_overdue_highlightly_result_is_recovered_without_creating_rows(db_sessio
         _hl(2, "Süper Lig", "Unknown FC", "Other FC", old),
     ]
 
-    with patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=rows):
+    with patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=list(map(highlightly.normalize_match, rows))):
         result = updater.retry_overdue_results(db_session, now=NOW)
 
     assert (missed.status, missed.home_score, missed.away_score) == ("Finished", 2, 1)
@@ -290,11 +292,14 @@ def test_overdue_retry_ignores_a_same_name_league_of_another_country(db_session,
     missed = _fixture(db_session, tourney, a, b, old)
     db_session.commit()
     row = _hl(1, "FA Cup", "Arsenal", "Chelsea", old)
-    row["country"] = {"code": "MY", "name": "Malaysia"}
 
-    with patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[row]):
+    def from_country(code, name):
+        return [highlightly.normalize_match({**row, "country": {"code": code, "name": name}})]
+
+    with patch.object(HighlightlyProvider, "fetch_matches_by_date") as fetch:
+        fetch.return_value = from_country("MY", "Malaysia")
         assert updater.retry_overdue_results(db_session, now=NOW)["recovered"] == 0
-        row["country"] = {"code": "GB-ENG", "name": "England"}
+        fetch.return_value = from_country("GB-ENG", "England")
         assert updater.retry_overdue_results(db_session, now=NOW)["recovered"] == 1
     assert missed.status == "Finished"
 
@@ -324,7 +329,7 @@ def test_postponed_match_stays_unfinished(db_session, monkeypatch):
     db_session.commit()
     row = _hl(1, "Süper Lig", "Galatasaray", "Kocaelispor", old, score=None, state="Postponed")
 
-    with patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[row]):
+    with patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[highlightly.normalize_match(row)]):
         assert updater.retry_overdue_results(db_session, now=NOW)["recovered"] == 0
     assert fixture.status == "Scheduled"
 
@@ -405,7 +410,7 @@ def test_same_cup_name_from_another_country_is_not_imported(db_session):
     english = _country(_hl(2, "FA Cup", "Truro City", "Sutton United", when), "England")
 
     with patch.object(FootballApiProvider, "fetch_fixtures_by_date", return_value=([], False)), \
-         patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[thai, english]):
+         patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=list(map(highlightly.normalize_match, (thai, english)))):
         assert updater.sync_non_fd_date_overlay(db_session, ["2026-12-27"]) == (1, 0)
 
     assert {team.name for team in db_session.query(Team)} == {"Truro City", "Sutton United"}
@@ -423,7 +428,7 @@ def test_overlay_never_adds_clubs_or_matches_to_a_seeded_league(db_session):
     )]
 
     with patch.object(FootballApiProvider, "fetch_fixtures_by_date", return_value=([], False)), \
-         patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=rows):
+         patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=list(map(highlightly.normalize_match, rows))):
         updater.sync_non_fd_date_overlay(db_session, ["2026-12-27"])
 
     assert fixture.status == "Finished"
@@ -475,8 +480,8 @@ def test_moved_match_uses_the_nearest_meeting_only(db_session, monkeypatch):
 
     def played(when):
         row = _country(_hl(1, "Premiership", "Celtic", "Rangers FC", when), "Scotland")
-        with patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[row]), \
-             patch.object(HighlightlyProvider, "fetch_fixtures", return_value=[row]):
+        with patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[highlightly.normalize_match(row)]), \
+             patch.object(HighlightlyProvider, "fetch_fixtures", return_value=[highlightly.normalize_match(row)]):
             updater.retry_overdue_results(db_session, now=NOW)
 
     played(NOW - timedelta(days=50))

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from backend.crud.player import get_players_by_team
 from backend.database import ODDS_SOURCE_BOOKMAKER, Fixture, Team, TournamentTeam
+from backend.services.ingestion.club_country import country_of
 from backend.services.ratings import current_rating, is_rated
 from backend.services.simulation import get_probabilities
 from backend.services.standings import calculate_standings
@@ -151,7 +152,7 @@ def is_hot_list_eligible(fixture: Fixture, home_team: Team, away_team: Team) -> 
     is_non_european = comp_name in (
         "Copa Libertadores", "Copa Sudamericana", "MLS", "US Open Cup",
         "Copa Argentina", "Copa do Brasil", "CONCACAF Champions Cup"
-    ) or (home_team and home_team.country_code in CONMEBOL_COUNTRIES.union(CONCACAF_COUNTRIES))
+    ) or country_of(home_team) in CONMEBOL_COUNTRIES.union(CONCACAF_COUNTRIES)
 
     if not is_non_european:
         return True
@@ -387,7 +388,9 @@ def _compute_watchability(
         if stage.kind != GROUP:
             narrative_score = stage.score
             if stage.kind == KNOCKOUT:
-                reasons.append(f"High stakes: {comp_prefix}{fixture.stage} knockout match (winner takes all).")
+                # "Knockout Round" is a cup match whose provider does not name the round.
+                round_name = "" if fixture.stage == "Knockout Round" else f"{fixture.stage} "
+                reasons.append(f"High stakes: {comp_prefix}{round_name}knockout match (winner takes all).")
             elif stage is LEAGUE_PHASE:
                 reasons.append(f"{comp_prefix}League Phase match: points count towards a single table.")
         else:

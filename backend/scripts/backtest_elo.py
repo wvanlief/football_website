@@ -26,7 +26,7 @@ import random
 from collections import Counter
 from datetime import datetime
 
-from backend.database import Competition, Fixture, SessionLocal, Team, Tournament
+from backend.database import Competition, Fixture, Team, Tournament, open_session
 from backend.services.odds import calculate_default_odds
 from backend.services.ratings import DEFAULT_BASELINE, current_rating, is_rated, regional_baselines
 from backend.services.settling import results_query
@@ -121,7 +121,7 @@ def main() -> None:
                         default=[datetime(2025, 12, 1), datetime(2026, 2, 1), datetime(2026, 4, 1)])
     args = parser.parse_args()
 
-    db = SessionLocal()
+    db = open_session()
     try:
         matches = load_matches(db)
         teams = db.query(Team).all()

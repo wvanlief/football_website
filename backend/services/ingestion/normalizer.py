@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from typing import Optional, Dict
 
 # 3-Letter ISO Country Code Mapping for National Teams
@@ -207,7 +208,109 @@ TEAM_NAME_ALIASES = {
     # Highlightly spellings.
     "Lommel SK": "Lommel United",
     "Waasland-Beveren": "SK Beveren",
+    # openfootball spellings, paired with the stored club by match calendar (2025/26 and 2026/27).
+    "AFC Bournemouth": "Bournemouth",
+    "Brighton & Hove Albion FC": "Brighton",
+    "Coventry City FC": "Coventry",
+    "Ipswich Town FC": "Ipswich",
+    "Leeds United FC": "Leeds",
+    "Newcastle United FC": "Newcastle",
+    "Tottenham Hotspur FC": "Tottenham",
+    "West Ham United FC": "West Ham",
+    "Wolverhampton Wanderers FC": "Wolves",
+    "1. FC Union Berlin": "Union Berlin",
+    "1. FSV Mainz 05": "FSV Mainz 05",
+    "Bayer 04 Leverkusen": "Bayer Leverkusen",
+    "SV 07 Elversberg": "SV Elversberg",
+    "SV Werder Bremen": "Werder Bremen",
+    "TSG 1899 Hoffenheim": "1899 Hoffenheim",
+    "CA Osasuna": "Osasuna",
+    "Levante UD": "Levante",
+    "RCD Espanyol de Barcelona": "Espanyol",
+    "RCD Mallorca": "Mallorca",
+    "Rayo Vallecano de Madrid": "Rayo Vallecano",
+    "Real Betis Balompié": "Real Betis",
+    "Real Oviedo": "Oviedo",
+    "Real Oviedo CF": "Oviedo",
+    "Real Sociedad de Fútbol": "Real Sociedad",
+    "ACF Fiorentina": "Fiorentina",
+    "Atalanta BC": "Atalanta",
+    "Cagliari Calcio": "Cagliari",
+    "FC Internazionale Milano": "Inter",
+    "Frosinone Calcio": "Frosinone",
+    "Genoa CFC": "Genoa",
+    "Parma Calcio 1913": "Parma",
+    "SS Lazio": "Lazio",
+    "SSC Napoli": "Napoli",
+    "US Sassuolo Calcio": "Sassuolo",
+    "Udinese Calcio": "Udinese",
+    "AJ Auxerre": "Auxerre",
+    "Angers SCO": "Angers",
+    "ES Troyes AC": "Estac Troyes",
+    "Le Havre AC": "Le Havre",
+    "Lille OSC": "Lille",
+    "OGC Nice": "Nice",
+    "Olympique Lyonnais": "Lyon",
+    "Olympique de Marseille": "Marseille",
+    "RC Strasbourg Alsace": "Strasbourg",
+    "Racing Club de Lens": "Lens",
+    "Stade Rennais FC 1901": "Rennes",
+    "AFC Ajax": "Ajax",
+    "AZ": "AZ Alkmaar",
+    "FC Twente '65": "Twente",
+    "Feyenoord Rotterdam": "Feyenoord",
+    "NEC": "NEC Nijmegen",
+    "SBV Excelsior": "Excelsior",
+    "SC Cambuur-Leeuwarden": "Cambuur",
+    "Willem II Tilburg": "Willem II",
+    "Académico de Viseu FC": "Academico Viseu",
+    "CD Nacional": "Nacional",
+    "CD Santa Clara": "Santa Clara",
+    "CF Estrela da Amadora": "Estrela",
+    "CS Marítimo": "Maritimo",
+    "Casa Pia AC": "Casa Pia",
+    "FC Famalicão": "Famalicao",
+    "GD Estoril Praia": "Estoril",
+    "Sport Lisboa e Benfica": "Benfica",
+    "Sporting Clube de Braga": "SC Braga",
+    "Sporting Clube de Portugal": "Sporting CP",
+    "Vitória Guimarães": "Guimaraes",
+    "Botafogo FR": "Botafogo",
+    "CA Mineiro": "Atletico-MG",
+    "CA Paranaense": "Atletico Paranaense",
+    "CR Flamengo": "Flamengo",
+    "CR Vasco da Gama": "Vasco DA Gama",
+    "Chapecoense AF": "Chapecoense-sc",
+    "Clube do Remo": "Remo",
+    "Coritiba FBC": "Coritiba",
+    "Cruzeiro EC": "Cruzeiro",
+    "EC Bahia": "Bahia",
+    "EC Vitória": "Vitoria",
+    "Grêmio FBPA": "Gremio",
+    "SC Corinthians Paulista": "Corinthians",
+    "SE Palmeiras": "Palmeiras",
+    "São Paulo FC": "Sao Paulo",
 }
+
+# Former or alternative names, as folded by ``fold_name``.
+_SAME_CLUB = {
+    "waasland beveren": "sk beveren",
+    "lommel sk": "lommel united",
+    "wolverhampton": "wolves",
+    "wolverhampton wanderers": "wolves",
+}
+
+# Letters that Unicode decomposition does not split into a base letter and an accent.
+_LETTERS = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe"})
+
+
+def fold_name(name: str) -> str:
+    """Lowercase words without accents or punctuation."""
+    text = unicodedata.normalize("NFKD", name.lower().translate(_LETTERS))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    words = "".join(ch if ch.isalnum() else " " for ch in text).split()
+    text = " ".join("st" if word == "saint" else word for word in words)
+    return _SAME_CLUB.get(text, text)
 
 
 class NameNormalizer:
@@ -267,27 +370,21 @@ class NameNormalizer:
 
     def match_names(self, db_name: str, api_name: str) -> bool:
         """
-        Compares two team names for equivalence, handling alias normalization,
-        substring matching, and special team aliases (e.g. Wolves / Wolverhampton).
+        Compares two team names for equivalence. Aliases, accents, punctuation and
+        affixes such as FC are ignored, and one name may be part of the other. Only
+        whole words count: "Inter" is part of "Inter Miami", not of "Internacional".
         """
         if not db_name or not api_name:
             return False
 
-        norm1 = self.normalize(db_name).lower()
-        norm2 = self.normalize(api_name).lower()
-
-        if norm1 == norm2 or norm1 in norm2 or norm2 in norm1:
+        key1, key2 = fold_name(self.lookup_key(db_name)), fold_name(self.lookup_key(api_name))
+        if key1 and key1 == key2:
             return True
 
-        special_pairs = [
-            ("wolves", "wolverhampton"),
-            ("nottingham", "forest"),
-        ]
-        for term1, term2 in special_pairs:
-            if (term1 in norm1 and term2 in norm2) or (term2 in norm1 and term1 in norm2):
-                return True
-
-        return False
+        words1, words2 = fold_name(self.normalize(db_name)), fold_name(self.normalize(api_name))
+        if not words1 or not words2:
+            return False
+        return f" {words1} " in f" {words2} " or f" {words2} " in f" {words1} "
 
 
 default_normalizer = NameNormalizer()

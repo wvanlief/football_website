@@ -8,13 +8,13 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from backend.database import Competition, Fixture, Team, Tournament
-from backend.services.providers.football_api import FootballApiProvider
+from backend.services.providers.football_api import FootballApiProvider, normalize_match as from_football_api
 from backend.services.providers.highlightly import (
     COMPETITION_COUNTRIES,
     COUNTRY_SPELLINGS,
     HighlightlyProvider,
-    _status_and_scores,
     is_foreign_league,
+    normalize_match as from_highlightly,
 )
 from backend.services.rate_limiter import APIRateLimiter
 from backend.services.updater import (
@@ -86,7 +86,7 @@ def test_two_football_api_date_calls_skip_highlightly_on_200(db_session):
     with patch.object(
         FootballApiProvider,
         "fetch_fixtures_by_date",
-        return_value=([UEL_FA], False),
+        return_value=([from_football_api(UEL_FA)], False),
     ) as fa_fetch, patch.object(
         HighlightlyProvider, "fetch_matches_by_date"
     ) as hl_fetch:
@@ -116,7 +116,7 @@ def test_highlightly_failover_when_football_api_returns_4xx(db_session):
     ) as fa_fetch, patch.object(
         HighlightlyProvider,
         "fetch_matches_by_date",
-        return_value=[UEL_HL],
+        return_value=[from_highlightly(UEL_HL)],
     ) as hl_fetch:
         created, _updated = sync_non_fd_date_overlay(db_session, ["2026-09-25"])
 
@@ -143,8 +143,8 @@ def test_successful_football_api_date_falls_back_for_missing_competition(db_sess
         "id": 1392473363,
         "league": {"name": "UEFA Europa Conference League"},
     }
-    with patch.object(FootballApiProvider, "fetch_fixtures_by_date", return_value=([UEL_FA], False)), \
-         patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[conference_hl]) as hl_fetch:
+    with patch.object(FootballApiProvider, "fetch_fixtures_by_date", return_value=([from_football_api(UEL_FA)], False)), \
+         patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[from_highlightly(conference_hl)]) as hl_fetch:
         created, updated = sync_non_fd_date_overlay(db_session, ["2026-09-25"])
 
     hl_fetch.assert_called_once_with("2026-09-25")
@@ -172,19 +172,26 @@ def test_empty_football_api_date_queries_highlightly_once(db_session):
     hl_fetch.assert_called_once_with("2026-09-25")
 
 
-def test_highlightly_finished_without_two_parseable_scores_stays_live():
-    assert _status_and_scores({
-        "state": {"description": "Finished", "score": {"current": "2-x"}},
-    }) == ("Live", 2, None)
-    assert _status_and_scores({
-        "state": {"description": "Finished", "score": {"current": None}},
-    }) == ("Live", None, None)
-    assert _status_and_scores({
-        "state": {"description": "Finished", "score": {"current": "2-1"}},
-    }) == ("Finished", 2, 1)
-    assert _status_and_scores({
-        "state": {"description": "Not started", "score": {"current": None}},
-    }) == ("Scheduled", None, None)
+@pytest.mark.parametrize("description,current,expected", [
+    ("Finished", "2-x", ("Finished", 2, None)),
+    ("Finished", None, ("Finished", None, None)),
+    ("Finished", "2-1", ("Finished", 2, 1)),
+    ("Not started", None, ("Scheduled", None, None)),
+])
+def test_highlightly_state_and_scores(description, current, expected):
+    match = from_highlightly({**UEL_HL, "state": {"description": description, "score": {"current": current}}})
+    assert (match.status, match.home_score, match.away_score) == expected
+
+
+def test_finished_without_two_scores_is_not_settled(db_session):
+    """The state is what the provider says; the write path refuses to settle it."""
+    _uel(db_session)
+    half = {**UEL_HL, "state": {"description": "Finished", "score": {"current": "2-x"}}}
+    with patch.object(FootballApiProvider, "fetch_fixtures_by_date", return_value=([], True)), \
+         patch.object(HighlightlyProvider, "fetch_matches_by_date", return_value=[from_highlightly(half)]):
+        sync_non_fd_date_overlay(db_session, ["2026-09-25"])
+    fixture = db_session.query(Fixture).one()
+    assert (fixture.status, fixture.home_score, fixture.winner_id) == ("Scheduled", None, None)
 
 
 def test_overlay_failure_rolls_back_and_daily_update_continues(db_session, capsys):
@@ -293,7 +300,7 @@ def _filler(count):
 
 def _overlay(db_session, dates=("2026-09-25",), football_api=((), False)):
     with patch.object(FootballApiProvider, "fetch_fixtures_by_date",
-                      return_value=(list(football_api[0]), football_api[1])):
+                      return_value=(list(map(from_football_api, football_api[0])), football_api[1])):
         return sync_non_fd_date_overlay(db_session, list(dates))
 
 

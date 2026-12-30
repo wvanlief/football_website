@@ -280,7 +280,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const ratingNote = hasScore ? ` • Watchability: ${getRatingText(match.watchability_score)}` : '';
                 
                 compactMatch.className = `calendar-compact-match ${ratingClass}`;
-                compactMatch.setAttribute('title', `${match.home_team.name} vs ${match.away_team.name} (${match.formatted_time}${ratingNote})`);
+                compactMatch.setAttribute('title', `${match.home_team.name} vs ${match.away_team.name} (${kickoffText(match)}${ratingNote})`);
                 
                 let statusHtml = '';
                 if (match.status === 'Finished') {
@@ -288,7 +288,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else if (match.status === 'Live') {
                     statusHtml = `<span class="compact-time-score live"><span class="live-dot"></span>${match.score}</span>`;
                 } else {
-                    statusHtml = `<span class="compact-time-score">${match.formatted_time}</span>`;
+                    statusHtml = `<span class="compact-time-score">${kickoffText(match)}</span>`;
                 }
                 
                 compactMatch.innerHTML = `

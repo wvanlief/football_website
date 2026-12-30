@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.database import SessionLocal, check_schema
+from backend.database import check_schema, open_session
 from backend.services.feed_builder import load_or_build_feed_cache
 from backend.routers.pages import router as pages_router
 from backend.routers.api_fixtures import router as fixtures_router
@@ -22,7 +22,7 @@ async def lifespan(app: FastAPI):
     # Feed warm reads this process's database only (ADR 0001: no external API calls).
     if os.getenv("TESTING") != "True":
         check_schema()
-        db = SessionLocal()
+        db = open_session()
         try:
             load_or_build_feed_cache(db)
         except Exception as e:

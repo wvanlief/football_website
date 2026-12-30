@@ -182,7 +182,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            if (matchDateStr >= todayStr) {
+            // A match that was called off keeps its place today and tomorrow, but is not upcoming.
+            const stopped = isStopped(fdata);
+            if (matchDateStr >= todayStr && !stopped) {
                 scheduledFixtures.push({ matchDateStr, fdata });
             }
 
@@ -190,7 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 todayFixtures.push(fdata);
             } else if (matchDateStr === tomorrowStr) {
                 tomorrowFixtures.push(fdata);
-            } else if (matchDateStr > tomorrowStr && matchDateStr <= maxDateStr) {
+            } else if (matchDateStr > tomorrowStr && matchDateStr <= maxDateStr && !stopped) {
                 weekFixtures.push(fdata);
             }
         });
@@ -202,7 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let isOffseason = false;
         let offseasonNotice = null;
 
-        if (todayFixtures.length === 0 && tomorrowFixtures.length === 0 && weekFixtures.length === 0 && scheduledFixtures.length > 0) {
+        if ([...todayFixtures, ...tomorrowFixtures].every(isStopped) && weekFixtures.length === 0 && scheduledFixtures.length > 0) {
             isOffseason = true;
             scheduledFixtures.sort((a, b) => a.matchDateStr.localeCompare(b.matchDateStr));
             const firstMatchDate = scheduledFixtures[0].matchDateStr;
@@ -434,7 +436,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const filteredWeek = activeFixtures.this_week.filter(filterFn);
         const filteredFinished = activeFixtures.finished.filter(filterFn);
 
-        renderHeroSpotlight(filteredToday, filteredWeek, filteredTomorrow);
+        const toPlay = (match) => !isStopped(match);
+        renderHeroSpotlight(filteredToday.filter(toPlay), filteredWeek.filter(toPlay), filteredTomorrow.filter(toPlay));
         renderColumn(lists.today, filteredToday, false, 'Today');
         renderColumn(lists.tomorrow, filteredTomorrow, false, 'Tomorrow');
         renderColumn(lists.this_week, filteredWeek, true, 'This Week');
@@ -825,7 +828,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     ? `<span class="match-score">${match.score}</span>`
                     : (match.status === 'Live'
                         ? `<span class="match-score live">${match.score}</span><span class="live-indicator"><span class="live-dot"></span>Live</span>`
-                        : `<span class="match-time">${match.formatted_time}</span>`
+                        : `<span class="match-time">${kickoffText(match)}</span>`
                     )
                 }
                         <span class="match-vs">vs</span>
@@ -977,7 +980,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <h4>${match.home_team.name}</h4>
                         ${eloHtml(match.home_team, 'inspector-elo')}
                     </div>
-                    <div class="inspector-vs">${match.status === 'Finished' || match.status === 'Live' ? match.score : 'VS'}</div>
+                    <div class="inspector-vs">${match.status === 'Finished' || match.status === 'Live' ? match.score : (isStopped(match) ? match.status : 'VS')}</div>
                     <div class="inspector-team">
                         <img src="${awayFlag}" alt="${match.away_team.name}">
                         <h4>${match.away_team.name}</h4>

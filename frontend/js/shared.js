@@ -58,41 +58,18 @@ function eloHtml(team, className) {
 }
 
 /**
- * Returns a crest/flag URL for national teams or clubs.
- * Prefers stored HTTP crests, then the API-Sports media CDN keyed by api_id
- * (including rewrite of /static/badges/{id}.png), then flagcdn.
+ * Returns the crest/flag URL the server chose for a team (logo_url).
+ * The server sends the default badge for national teams, so those get a flag by name.
  */
 function getFlagUrl(target, size = 'w40') {
     if (!target) return '/static/badges/default.png';
-    let teamName = null;
-    let url = null;
-    let apiId = null;
+    const team = typeof target === 'string' ? { name: target } : target;
 
-    if (typeof target === 'object') {
-        url = target.logo_url;
-        teamName = target.name || target.team;
-        apiId = target.api_id;
-    } else if (typeof target === 'string') {
-        teamName = target;
+    if (team.logo_url && !team.logo_url.endsWith('default.png')) {
+        return team.logo_url;
     }
-
-    if (url && url.startsWith('http')) {
-        return url;
-    }
-    if (url && url.startsWith('/static/badges/') && !url.endsWith('default.png')) {
-        const matchId = url.match(/\/static\/badges\/(\d+)\.png/);
-        if (matchId) {
-            return `https://media.api-sports.io/football/teams/${matchId[1]}.png`;
-        }
-    }
-    if (apiId) {
-        return `https://media.api-sports.io/football/teams/${apiId}.png`;
-    }
-    if (teamName) {
-        const code = COUNTRY_FLAGS[teamName];
-        if (code) return `https://flagcdn.com/${size}/${code}.png`;
-    }
-    return (url && !url.endsWith('default.png')) ? url : '/static/badges/default.png';
+    const code = COUNTRY_FLAGS[team.name || team.team];
+    return code ? `https://flagcdn.com/${size}/${code}.png` : '/static/badges/default.png';
 }
 
 /**
@@ -193,6 +170,16 @@ function localizeFixtureDisplay(match, timeZone) {
     } catch (err) {
         return match;
     }
+}
+
+/** A match that was called off or broken off: it has no result and is not upcoming. */
+function isStopped(match) {
+    return ['Postponed', 'Suspended', 'Cancelled'].includes(match.status);
+}
+
+/** What a card shows in place of a score: the kickoff time, or why there is none. */
+function kickoffText(match) {
+    return isStopped(match) ? match.status : match.formatted_time;
 }
 
 /**
@@ -336,7 +323,7 @@ async function openMatchDetails(matchOrId, currentTz = null) {
     const awayFlag = getFlagUrl(match.away_team);
     const stageStr = match.stage || '';
     const dateStr = match.formatted_date || (match.formatted_time ? `${match.formatted_time}` : '');
-    const headerSub = [stageStr, dateStr].filter(Boolean).join(' &bull; ');
+    const headerSub = [stageStr, dateStr, isStopped(match) ? match.status : ''].filter(Boolean).join(' &bull; ');
 
     const compScore = match.watchability ? match.watchability.competitiveness : 50;
     const oddsScore = match.watchability ? match.watchability.odds : 50;

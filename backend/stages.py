@@ -70,6 +70,7 @@ _SPELLINGS = tuple((re.compile(pattern), stage) for pattern, stage in (
     (r"1/32 finals?|(round of|last) 64", ROUND_OF_64),
     (r"play ?offs?( round)?( \d+)?", QUALIFYING_PLAY_OFF),
     (r"\d(st|nd|rd|th) round|round \d", NUMBERED_ROUND),
+    (r"knockout round", NUMBERED_ROUND),  # A cup match whose provider does not name the round.
     (r"regular season( \d+)?", REGULAR_SEASON),
     (r"group stage( \d+)?", GROUP_STAGE),
     (r"league [a-d]( (group )?\d+)?", GROUP_STAGE),  # Nations League divisions

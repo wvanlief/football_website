@@ -1,11 +1,9 @@
 """
 findfootball.games CLI Administration Entry Point.
-Command-line tools for database seeding, ELO review/matching, badge caching, and competition seeding.
+Command-line tools for database seeding, ELO review/matching, and competition seeding.
 """
 import sys
-import os
 import argparse
-import urllib.request
 from pathlib import Path
 
 # Add project root to sys.path if missing
@@ -14,7 +12,7 @@ if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
 from sqlalchemy.orm import Session
-from backend.database import Fixture, SessionLocal, Team, Tournament
+from backend.database import Fixture, Tournament, open_session
 from backend.services.elo import apply_elo_matches, refresh_baselines, review_elo_matches
 from backend.services.seeder import seed_database, fetch_and_seed_teams, seed_single_competition
 from backend.services.ingestion import seed_competition
@@ -23,42 +21,6 @@ from backend.services.ingestion.team_merge_review import merge_duplicate_teams
 from backend.services.feed_builder import build_fixtures_feed_cache
 from backend.services.rescoring import never_scored, rescore_fixtures, scorable_fixtures
 from backend.services.standings import recalculate_team_streaks, recalculate_tournament_team_standings
-
-
-def download_and_cache_badges(db: Session):
-    """
-    Downloads and caches team badge PNGs locally in backend/static/badges/{api_id}.png
-    and updates team.logo_url in the database.
-    """
-    teams = db.query(Team).filter(Team.api_id.isnot(None)).all()
-    static_badges_dir = Path("backend/static/badges")
-    static_badges_dir.mkdir(parents=True, exist_ok=True)
-    
-    updated_count = 0
-    for team in teams:
-        if not team.api_id:
-            continue
-            
-        badge_path = static_badges_dir / f"{team.api_id}.png"
-        local_url = f"/static/badges/{team.api_id}.png"
-        
-        if not badge_path.exists():
-            remote_url = f"https://media.api-sports.io/football/teams/{team.api_id}.png"
-            try:
-                print(f"Downloading badge for {team.name} ({team.api_id})...")
-                req = urllib.request.Request(remote_url, headers={"User-Agent": "Mozilla/5.0"})
-                with urllib.request.urlopen(req) as resp, open(badge_path, "wb") as f:
-                    f.write(resp.read())
-            except Exception as e:
-                print(f"Failed to download badge for {team.name}: {e}")
-                continue
-                
-        if team.logo_url != local_url:
-            team.logo_url = local_url
-            updated_count += 1
-            
-    db.commit()
-    print(f"Badge caching complete. Updated logo_url for {updated_count} teams.")
 
 
 def recalculate(db: Session, include_finished: bool = False) -> None:
@@ -96,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="findfootball.games Database Ingestion and Seeding CLI")
 
     parser.add_argument("command",
-                        choices=["seed-wc", "fetch-teams", "review-elo-matches", "apply-elo-matches", "seed-competition", "seed-one", "cache-badges", "merge-club-aliases", "merge-duplicate-teams", "recalculate"],
+                        choices=["seed-wc", "fetch-teams", "review-elo-matches", "apply-elo-matches", "seed-competition", "seed-one", "merge-club-aliases", "merge-duplicate-teams", "recalculate"],
                         help="Command to run (required). apply-elo-matches re-scores only the upcoming matches of teams "
                              "whose rating changed. recalculate is the full re-score: tables, streaks, model odds and "
                              "scores of every unfinished match, then the feed")
@@ -124,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--league, --season, and --comp-name are required for seed-competition.")
 
     result = None
-    db = SessionLocal()
+    db = open_session()
     try:
         if args.command == "seed-wc":
             print("Seeding World Cup 2026...")
@@ -146,8 +108,6 @@ def main(argv: list[str] | None = None) -> int:
             result = merge_duplicate_teams(db, execute=args.execute)
         elif args.command == "recalculate":
             recalculate(db, include_finished=args.include_finished)
-        elif args.command == "cache-badges":
-            download_and_cache_badges(db)
         elif args.command == "seed-one":
             result = seed_single_competition(db, league_id=args.league, fetch_squads=args.fetch_squads)
             print(f"Seed-one result: {result}")

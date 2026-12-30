@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from backend.database import Fixture, TournamentTeam
 import backend.crud.player as crud_player
 from backend.scoring import calculate_global_percentile, get_score_tier
+from backend.services.ingestion.normalized_match import STOPPED_STATUSES
 from backend.services.knockout import resolve_placeholder_name
 from backend.services.ratings import rating_fields
 
@@ -219,14 +220,17 @@ def group_enriched_fixtures(
             finished_fixtures.append(fdata)
             continue
 
-        if match_date >= today_date:
+        # A match that was called off still answers "what happened to it?" on its own
+        # day, but it is not upcoming.
+        stopped = fdata.get("status") in STOPPED_STATUSES
+        if match_date >= today_date and not stopped:
             scheduled_fixtures.append((match_date, fdata))
 
         if match_date == today_date:
             today_fixtures.append(fdata)
         elif match_date == tomorrow_date:
             tomorrow_fixtures.append(fdata)
-        elif tomorrow_date < match_date <= max_date:
+        elif tomorrow_date < match_date <= max_date and not stopped:
             week_fixtures.append(fdata)
 
     # Sort today and tomorrow by ascending kick-off time
@@ -236,15 +240,17 @@ def group_enriched_fixtures(
     finished_fixtures.sort(key=lambda x: x.get("date") or "", reverse=True)
 
     # Assign contextual rank label for today's top match
-    if today_fixtures:
-        best_today = max(today_fixtures, key=lambda x: x.get("watchability", {}).get("overall", 0))
+    playable = [f for f in today_fixtures + tomorrow_fixtures if f.get("status") not in STOPPED_STATUSES]
+    playable_today = [f for f in today_fixtures if f in playable]
+    if playable_today:
+        best_today = max(playable_today, key=lambda x: x.get("watchability", {}).get("overall", 0))
         if best_today.get("watchability"):
             best_today["watchability"]["context_label"] = "🔥 #1 Match Today"
 
     is_offseason = False
     offseason_notice = None
 
-    if not today_fixtures and not tomorrow_fixtures and not week_fixtures and scheduled_fixtures:
+    if not playable and not week_fixtures and scheduled_fixtures:
         is_offseason = True
         scheduled_fixtures.sort(key=lambda x: x[0])
         first_match_date = scheduled_fixtures[0][0]

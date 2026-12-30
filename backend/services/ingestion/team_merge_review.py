@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from backend.database import Competition, ExternalTeamMapping, Fixture, Team, Tournament, TournamentTeam
 from backend.services.ingestion.club_matching import MOVED_WITHIN, fold_name
+from backend.services.ingestion.fixture_identity import is_stamped
 from backend.services.ingestion.normalizer import NameNormalizer
 from backend.services.ingestion.team_merge import (
     MergeRefused,
@@ -97,7 +98,11 @@ def _names_look_alike(first: str, second: str) -> bool:
 
 def _is_hidden_leftover(fixture: Fixture, stamped_tournaments: set[int]) -> bool:
     """A scheduled draw row the site hides because the tournament has provider matches (#145)."""
-    return fixture.status == "Scheduled" and not fixture.api_id and fixture.tournament_id in stamped_tournaments
+    return (
+        fixture.status == "Scheduled"
+        and not is_stamped(fixture.api_id)
+        and fixture.tournament_id in stamped_tournaments
+    )
 
 
 def _same_slot_suspects(fixtures: list[Fixture], reviewed: set[frozenset]) -> tuple[list[str], int]:
@@ -106,7 +111,7 @@ def _same_slot_suspects(fixtures: list[Fixture], reviewed: set[frozenset]) -> tu
     A pair seen only through hidden draw rows is listed when the names look
     alike. The others are counted: the draw calendar was simply different.
     """
-    stamped = {fixture.tournament_id for fixture in fixtures if fixture.api_id}
+    stamped = {fixture.tournament_id for fixture in fixtures if is_stamped(fixture.api_id)}
     slots = defaultdict(list)
     for fixture in fixtures:
         day = utc_day(fixture.date_utc)

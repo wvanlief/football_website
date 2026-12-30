@@ -1,151 +1,153 @@
 """Homepage mobile panes: Feed, Competitions drawer, Inspector."""
+import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-INDEX = Path("frontend/index.html").read_text(encoding="utf-8")
-NAV = Path("frontend/js/navigation.js").read_text(encoding="utf-8")
-APP = Path("frontend/js/app.js").read_text(encoding="utf-8")
-CSS = Path("frontend/css/base.css").read_text(encoding="utf-8")
-AGENTS = Path("AGENTS.md").read_text(encoding="utf-8")
+import pytest
+
+from tests.page import match, run_page
+
+BASE_CSS = Path("frontend/css/base.css").read_text(encoding="utf-8")
+NOW = datetime(2026, 6, 15, 9, 0, tzinfo=timezone.utc)
+FEED, COMPETITIONS, INSPECTOR = "Feed", "Competitions", "Inspector"
+
+HELPERS = """
+    const bar = document.querySelector('[role="tablist"]');
+    const tabs = bar.querySelectorAll('[role="tab"]');
+    const tab = (name) => tabs.find((each) => page.text(each) === name);
+    const panelOf = (each) => document.getElementById(each.getAttribute('aria-controls'));
+    // The selected tab, once the tabs, the tab order and the panels all agree on it.
+    function selected() {
+        const [active, ...others] = tabs.filter((each) => each.getAttribute('aria-selected') === 'true');
+        if (!active || others.length) throw new Error('exactly one tab must be selected');
+        for (const each of tabs) {
+            const off = each !== active;
+            const panel = panelOf(each);
+            if (each.tabIndex !== (off ? -1 : 0)) throw new Error(`wrong tab order at ${page.text(each)}`);
+            if (panel.inert !== off || panel.getAttribute('aria-hidden') !== String(off)) {
+                throw new Error(`wrong panel state at ${page.text(each)}`);
+            }
+        }
+        return page.text(active);
+    }
+    const focused = () => tabs.includes(document.activeElement) ? page.text(document.activeElement) : null;
+"""
+
+
+def _home(script, width=767, feed=()):
+    return run_page("index.html", HELPERS + script, width=width, now=NOW, fetch={"/api/fixtures": list(feed)})
 
 
 def test_homepage_exposes_three_mobile_tabs():
-    assert 'id="mobile-tab-bar"' in INDEX
-    assert 'data-mobile-pane="feed"' in INDEX
-    assert 'data-mobile-pane="competitions"' in INDEX
-    assert 'data-mobile-pane="inspector"' in INDEX
-    assert ">Feed<" in INDEX
-    assert ">Competitions<" in INDEX
-    assert ">Inspector<" in INDEX
+    tabs = _home("""
+        return tabs.map((each) => [page.text(each), panelOf(each).getAttribute('role'),
+                                   panelOf(each).getAttribute('aria-labelledby') === each.id]);
+    """)
+    assert tabs == [[FEED, "tabpanel", True], [COMPETITIONS, "tabpanel", True], [INSPECTOR, "tabpanel", True]]
 
 
-def test_mobile_tabs_switch_panes_and_accept_horizontal_swipes():
-    assert "function showMobilePane" in NAV
-    assert "window.showMobilePane = showMobilePane" in APP or "window.showMobilePane = showMobilePane" in NAV
-    assert "touchend" in NAV
-    assert "mobile-pane-inspector" in NAV
-    assert "max-width: 768px" in CSS
-    assert ".mobile-tab-bar" in CSS
-    assert "body.mobile-pane-inspector" in CSS
+def test_tapping_a_tab_shows_its_pane():
+    assert _home("""
+        const seen = [selected()];
+        for (const name of ['Inspector', 'Competitions', 'Feed']) {
+            await page.click(tab(name));
+            seen.push(selected());
+        }
+        return seen;
+    """) == [FEED, INSPECTOR, COMPETITIONS, FEED]
 
 
-def test_narrow_hero_opens_side_inspector():
-    assert "width < 768" in APP
-    assert "showMobilePane('inspector')" in APP
+def test_arrow_home_and_end_keys_move_between_the_tabs():
+    steps = _home("""
+        const seen = [];
+        for (const [from, key] of [['Feed', 'ArrowLeft'], ['Inspector', 'ArrowRight'], ['Feed', 'End'],
+                                   ['Inspector', 'Home'], ['Feed', 'ArrowRight']]) {
+            const handled = page.press(tab(from), key);
+            seen.push([handled, selected(), focused()]);
+        }
+        seen.push([page.press(tab('Competitions'), 'x'), selected(), focused()]);
+        return seen;
+    """)
+    assert steps == [
+        [True, INSPECTOR, INSPECTOR], [True, FEED, FEED], [True, INSPECTOR, INSPECTOR],
+        [True, FEED, FEED], [True, COMPETITIONS, COMPETITIONS], [False, COMPETITIONS, COMPETITIONS],
+    ]
 
 
-def test_agents_md_names_all_ten_engineering_rules():
-    for title in (
-        "Smallest-layer-first",
-        "Prove the root cause",
-        "No unverified claims",
-        "No production-first testing",
-        "Preserve scope",
-        "One source of truth",
-        "Upcoming means future",
-        "No stale fallback",
-        "Regression test user-reported bugs",
-        "Honest empty states",
-    ):
-        assert title in AGENTS
+def test_closing_the_drawer_returns_to_the_feed_and_keeps_focus_on_a_tab():
+    assert _home("""
+        await page.click(tab('Competitions'));
+        const close = page.byText('×', panelOf(tab('Competitions')));
+        close.focus();
+        await page.click(close);
+        return [selected(), focused()];
+    """) == [FEED, FEED]
 
 
-def test_tab_relationships_and_keyboard_switching():
-    import json
-    import subprocess
-    from html.parser import HTMLParser
+@pytest.mark.parametrize("start, dx, dy, end", [
+    (FEED, -100, 0, INSPECTOR),
+    (FEED, 100, 0, COMPETITIONS),
+    (INSPECTOR, 100, 0, FEED),
+    (INSPECTOR, -100, 0, INSPECTOR),
+    (COMPETITIONS, -100, 0, FEED),
+    (COMPETITIONS, 100, 0, COMPETITIONS),
+    (FEED, -60, 0, FEED),  # Too short.
+    (FEED, -100, 90, FEED),  # Mostly a scroll.
+])
+def test_horizontal_swipes_switch_panes(start, dx, dy, end):
+    assert _home(f"""
+        await page.click(tab('{start}'));
+        page.swipe({dx}, {dy});
+        return selected();
+    """) == end
 
-    class ElementsById(HTMLParser):
-        def __init__(self):
-            super().__init__()
-            self.elements = {}
 
-        def handle_starttag(self, tag, attrs):
-            attributes = dict(attrs)
-            if 'id' in attributes:
-                self.elements[attributes['id']] = attributes
+def test_swipes_that_belong_to_a_control_do_not_switch_panes():
+    assert _home("""
+        page.swipe(-100, 0, page.byText('All'));  // The filter bar scrolls sideways.
+        return selected();
+    """) == FEED
 
-    parser = ElementsById()
-    parser.feed(INDEX)
-    elements = parser.elements
-    assert elements['mobile-tab-bar']['role'] == 'tablist'
-    for pane in ('feed', 'competitions', 'inspector'):
-        tab = elements[f'mobile-tab-{pane}']
-        panel = elements[tab['aria-controls']]
-        assert tab['role'] == 'tab'
-        assert panel['role'] == 'tabpanel'
-        assert panel['aria-labelledby'] == tab['id']
-    mobile_css = CSS[CSS.index('MOBILE BOTTOM TABS'):]
-    assert '@media (width < 768px)' in mobile_css
-    controller = NAV[NAV.index('    // 6. Off-Canvas'):NAV.index('    // 7. Top Inline')]
-    harness = r'''
-const assert = require('node:assert/strict');
-const attributes = ATTRIBUTES;
-let focused;
-function element(attrs = {}) {
-    const classes = new Set((attrs.class || '').split(' '));
-    return {
-        attrs, listeners: {}, inert: false,
-        getAttribute(name) { return this.attrs[name]; },
-        setAttribute(name, value) { this.attrs[name] = value; },
-        removeAttribute(name) { delete this.attrs[name]; },
-        addEventListener(name, fn) { this.listeners[name] = fn; },
-        focus() { focused = this; },
-        contains(target) { return target === this || (this.attrs.id === 'offcanvas-sidebar' && target === elements['close-drawer-btn']); },
-        classList: {
-            contains(name) { return classes.has(name); },
-            add(name) { classes.add(name); },
-            remove(name) { classes.delete(name); },
-            toggle(name, force = !classes.has(name)) {
-                if (force) classes.add(name); else classes.delete(name);
-            },
-        },
-    };
-}
-const elements = Object.fromEntries(Object.entries(attributes).map(([id, attrs]) => [id, element(attrs)]));
-const tabs = ['feed', 'competitions', 'inspector'].map(p => elements['mobile-tab-' + p]);
-elements['mobile-tab-bar'].querySelectorAll = () => tabs;
-const document = {
-    body: element(), listeners: {},
-    get activeElement() { return focused; },
-    getElementById: id => elements[id], querySelectorAll: () => [],
-    addEventListener(name, fn) { this.listeners[name] = fn; },
-};
-const window = {innerWidth: 767, listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; }};
-CONTROLLER
-function selected(index) {
-    tabs.forEach((tab, i) => {
-        assert.equal(tab.attrs['aria-selected'], String(i === index));
-        assert.equal(tab.tabIndex, i === index ? 0 : -1);
-        const panel = elements[tab.attrs['aria-controls']];
-        assert.equal(panel.inert, i !== index);
-        assert.equal(panel.attrs['aria-hidden'], String(i !== index));
-    });
-}
-function key(index, key) {
-    let prevented = false;
-    tabs[index].listeners.keydown({key, preventDefault() { prevented = true; }});
-    assert.equal(prevented, true);
-}
-selected(0);
-key(0, 'ArrowLeft'); selected(2); assert.equal(focused, tabs[2]);
-assert(document.body.classList.contains('mobile-pane-inspector'));
-key(2, 'ArrowRight'); selected(0); assert.equal(focused, tabs[0]);
-key(0, 'End'); selected(2);
-key(2, 'Home'); selected(0);
-key(0, 'ArrowRight'); selected(1);
-assert(elements['offcanvas-sidebar'].classList.contains('open'));
-elements['close-drawer-btn'].focus();
-elements['close-drawer-btn'].listeners.click(); selected(0);
-assert.equal(focused, tabs[0]);
-tabs[2].listeners.click(); selected(2);
-window.innerWidth = 768; window.listeners.resize();
-assert(!document.body.classList.contains('mobile-pane-inspector'));
-for (const tab of tabs) {
-    const panel = elements[tab.attrs['aria-controls']];
-    assert.equal(panel.inert, false);
-    assert.equal(panel.attrs['aria-hidden'], undefined);
-}
-window.innerWidth = 767; window.listeners.resize(); selected(0);
-'''.replace('ATTRIBUTES', json.dumps(elements)).replace('CONTROLLER', controller)
-    result = subprocess.run(['node', '-e', harness], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
+
+def test_wide_screens_show_every_pane():
+    states = _home("""
+        await page.click(tab('Inspector'));
+        const states = [];
+        const read = () => states.push(tabs.map((each) => [panelOf(each).inert, panelOf(each).getAttribute('aria-hidden')]));
+        page.resize(768); read();
+        page.swipe(-100); read();
+        page.resize(767);
+        return [...states, selected()];
+    """)
+    assert states == [[[False, None]] * 3, [[False, None]] * 3, FEED]
+
+
+def test_every_class_that_switches_a_pane_has_a_style():
+    """Scripts show a pane by adding a class, which does nothing unless base.css knows it."""
+    added = _home("""
+        const classes = (element) => element.className.split(' ');
+        const before = {body: classes(document.body), drawer: classes(panelOf(tab('Competitions')))};
+        await page.click(tab('Inspector'));
+        const body = classes(document.body).filter((name) => !before.body.includes(name));
+        await page.click(tab('Competitions'));
+        return {body, drawer: classes(panelOf(tab('Competitions'))).filter((name) => !before.drawer.includes(name))};
+    """)
+    for names in added.values():
+        assert len(names) == 1
+        assert re.search(rf"\.{re.escape(names[0])}\b", BASE_CSS), names
+
+
+@pytest.mark.parametrize("width, opens", [(767, "inspector"), (900, "dialog"), (1280, "inspector")])
+def test_a_hero_match_opens_in_the_inspector_or_a_dialog(width, opens):
+    """Between phone and desktop widths there is no room for the inspector."""
+    result = _home("""
+        await page.click(page.byText('Tactical Breakdown ›'));
+        const shows = (element) => page.text(element).includes('Ajax');
+        return {
+            inspector: shows(panelOf(tab('Inspector'))),
+            dialog: shows(document.getElementById('modal-details-container')),
+            tab: window.innerWidth < 768 ? selected() : null,
+        };
+    """, width=width, feed=[match(1, "Ajax", "PSV", NOW + timedelta(hours=6))])
+    assert result == {
+        "inspector": opens == "inspector", "dialog": opens == "dialog", "tab": INSPECTOR if width < 768 else None}

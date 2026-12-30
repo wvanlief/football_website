@@ -33,6 +33,10 @@ backend/static/badges/*
 !backend/static/badges/default.png
 !backend/static/badges/.gitkeep
 
+# Test coverage data
+.coverage
+.coverage.*
+
 # Agent / local scratch (never commit)
 _tmp*
 scratch/

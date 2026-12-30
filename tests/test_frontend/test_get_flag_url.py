@@ -1,4 +1,4 @@
-"""Execute frontend getFlagUrl via Node so local badge paths rewrite to the crest CDN."""
+"""Execute frontend getFlagUrl via Node: it shows the crest the server sent, or a national flag."""
 from __future__ import annotations
 
 import json
@@ -67,15 +67,13 @@ def _eval_get_flag_url(target, size="w40"):
     "target, expected",
     [
         ({"name": "Arsenal", "logo_url": "https://crests.football-data.org/57.png"}, "https://crests.football-data.org/57.png"),
-        (
-            {"name": "Club Brugge KV", "logo_url": "/static/badges/569.png", "api_id": 569},
-            "https://media.api-sports.io/football/teams/569.png",
-        ),
-        ({"name": "Cached Club", "api_id": 99}, "https://media.api-sports.io/football/teams/99.png"),
+        ({"name": "Club Brugge KV", "logo_url": "/static/badges/569.png", "api_id": 569}, "/static/badges/569.png"),
+        ({"name": "Other Provider's Club", "api_id": 99}, "/static/badges/default.png"),
         (
             {"name": "Alaves", "logo_url": "/static/badges/default.png", "api_id": 542},
-            "https://media.api-sports.io/football/teams/542.png",
+            "/static/badges/default.png",
         ),
+        ({"name": "France", "logo_url": "/static/badges/default.png", "api_id": 2}, "https://flagcdn.com/w40/fr.png"),
         ("England", "https://flagcdn.com/w40/gb-eng.png"),
         ({"name": "Spain"}, "https://flagcdn.com/w40/es.png"),
         (
@@ -85,7 +83,7 @@ def _eval_get_flag_url(target, size="w40"):
         (None, "/static/badges/default.png"),
     ],
 )
-def test_get_flag_url_rewrites_local_badge_paths_to_api_sports(target, expected):
+def test_get_flag_url_shows_what_the_server_sent(target, expected):
     url = _eval_get_flag_url(target)
     assert url == expected
 
@@ -104,7 +102,7 @@ def test_replica_reported_clubs_getflagurl_uses_stored_badge_source(replica_db):
         assert club_key
         assert other_key
         assert club_key != other_key
-        payload = {"name": club.name, "logo_url": club.logo_url, "api_id": club.api_id}
+        payload = {"name": club.name, "logo_url": club.badge_url, "api_id": club.api_id}
         url = _eval_get_flag_url(payload)
         assert club_key in url
         assert other_key not in url
@@ -113,7 +111,7 @@ def test_replica_reported_clubs_getflagurl_uses_stored_badge_source(replica_db):
     qarabag_key = replica_badge_key(qarabag)
     assert qarabag_key
     url = _eval_get_flag_url(
-        {"name": qarabag.name, "logo_url": qarabag.logo_url, "api_id": qarabag.api_id}
+        {"name": qarabag.name, "logo_url": qarabag.badge_url, "api_id": qarabag.api_id}
     )
     assert url != "/static/badges/default.png"
     assert qarabag_key in url

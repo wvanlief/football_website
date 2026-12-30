@@ -73,6 +73,19 @@ def test_paris_and_utc_split_a_late_kickoff(db_session):
     assert paris_today == (FROZEN_NOW + timedelta(hours=2)).date()
 
 
+def test_a_whitespace_stamp_is_unstamped_for_the_hide_rule(db_session):
+    """The hide rule used to accept "  " as a stamp in SQL and reject it in Python."""
+    tourney = tournament(db_session, league(db_session, name="Eligibility Blank Stamp"))
+    home, away = team(db_session, "Blank Home"), team(db_session, "Blank Away")
+    stamped = fixture(db_session, tourney, home, away, kickoff=kickoff(days=1), stamp="fd_1")
+    for blank in (None, "", "  "):
+        fixture(db_session, tourney, away, home, kickoff=kickoff(days=2), stamp=blank)
+    db_session.commit()
+
+    rows = eligible_fixtures(db_session, tournament_id=tourney.id, now_utc=FROZEN_NOW)
+    assert [row.id for row in rows] == [stamped.id]
+
+
 def _match_factory(db, name):
     tourney = tournament(db, league(db, name=name))
     home, away = team(db, f"{name} Home"), team(db, f"{name} Away")
@@ -169,7 +182,7 @@ def test_hot_list_gives_one_answer_from_the_cache_and_from_the_database(db_sessi
 def test_offseason_adds_the_next_matches_to_a_window_of_results(db_session, path):
     tourney, add = _match_factory(db_session, "Results Only")
     result = add(kickoff(days=-3), status="Finished", home_score=2, away_score=1)
-    # Postponed matches are stored as Scheduled, so a past one must not count as upcoming.
+    # A match whose result never arrived stays Scheduled, so a past one must not count as upcoming.
     leftover = add(kickoff(days=-2))
     next_match = add(kickoff(days=45))
     later = add(kickoff(days=46), watchability_score=60.0)

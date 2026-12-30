@@ -1,6 +1,8 @@
 import asyncio
 import json
 
+from sqlalchemy import text
+
 from backend.main import app, lifespan
 
 
@@ -62,19 +64,20 @@ def test_lifespan_skips_feed_warm_while_testing(monkeypatch):
     assert calls == []
 
 
-def test_lifespan_warms_a_missing_cache_outside_tests(monkeypatch):
+def _use(db):
+    """Run a query, so that the session holds a transaction until it is closed."""
+    db.execute(text("SELECT 1"))
+    assert db.in_transaction()
+    return db
+
+
+def test_lifespan_warms_a_missing_cache_outside_tests(monkeypatch, test_engine):
     monkeypatch.setenv("TESTING", "False")
     monkeypatch.setattr("backend.main.check_schema", lambda: None)
-    calls = []
-
-    class _Session:
-        def close(self):
-            calls.append("closed")
-
-    monkeypatch.setattr("backend.main.SessionLocal", lambda: _Session())
+    warmed_with = []
     monkeypatch.setattr(
         "backend.services.feed_builder.build_fixtures_feed_cache",
-        lambda db, now=None: calls.append("built"),
+        lambda db, now=None: warmed_with.append(_use(db)),
     )
 
     async def _enter():
@@ -82,19 +85,15 @@ def test_lifespan_warms_a_missing_cache_outside_tests(monkeypatch):
             return None
 
     asyncio.run(_enter())
-    assert calls == ["built", "closed"]
+    [db] = warmed_with
+    assert db.get_bind() is test_engine
+    assert not db.in_transaction(), "the warm-up session was left open"
 
 
 def test_lifespan_keeps_a_zero_fixture_cache(monkeypatch):
     monkeypatch.setenv("TESTING", "False")
     monkeypatch.setattr("backend.main.check_schema", lambda: None)
     calls = []
-
-    class _Session:
-        def close(self):
-            calls.append("closed")
-
-    monkeypatch.setattr("backend.main.SessionLocal", lambda: _Session())
     monkeypatch.setattr(
         "backend.services.feed_builder.load_precalculated_feed_cache",
         lambda: {"total_fixtures": 0, "fixtures": []},
@@ -109,21 +108,16 @@ def test_lifespan_keeps_a_zero_fixture_cache(monkeypatch):
             return None
 
     asyncio.run(_enter())
-    assert calls == ["closed"]
+    assert calls == []
 
 
 def test_lifespan_still_starts_when_feed_warm_fails(monkeypatch):
     monkeypatch.setenv("TESTING", "False")
     monkeypatch.setattr("backend.main.check_schema", lambda: None)
-    closed = []
+    sessions = []
 
-    class _Session:
-        def close(self):
-            closed.append(True)
-
-    monkeypatch.setattr("backend.main.SessionLocal", lambda: _Session())
-
-    def explode(_db, now=None):
+    def explode(db, now=None):
+        sessions.append(_use(db))
         raise RuntimeError("enrichment failed")
 
     monkeypatch.setattr("backend.services.feed_builder.build_fixtures_feed_cache", explode)
@@ -133,4 +127,5 @@ def test_lifespan_still_starts_when_feed_warm_fails(monkeypatch):
             return "serving"
 
     assert asyncio.run(_enter()) == "serving"
-    assert closed == [True]
+    [db] = sessions
+    assert not db.in_transaction(), "the warm-up session was left open"

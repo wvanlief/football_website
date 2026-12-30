@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 
 from backend.database import Competition, Fixture, Team, Tournament
 from backend.services.ingestion.engine import IngestionEngine
-from backend.services.providers.highlightly import HighlightlyProvider
+from backend.services.providers.highlightly import HighlightlyProvider, normalize_match
 
 UEL_MATCH = {
     "id": 1392473362,
@@ -69,7 +69,7 @@ def test_highlightly_conference_league_uses_alias_after_empty_catalog_name(monke
         _fetch,
     )
     rows = HighlightlyProvider(api_key="hl-key").fetch_fixtures("UEFA Conference League", 2026)
-    assert rows == [UECL_MATCH]
+    assert rows == [normalize_match(UECL_MATCH)]
     assert any("leagueName=UEFA+Conference+League" in url for url in calls)
     assert any("leagueName=UEFA+Europa+Conference+League" in url for url in calls)
 
@@ -93,7 +93,7 @@ def test_highlightly_season_leaves_out_same_name_cups_of_other_countries(monkeyp
         lambda url, **kwargs: {"data": data, "pagination": {"totalCount": len(data), "offset": 0, "limit": 100}},
     )
     provider = HighlightlyProvider(api_key="hl-key")
-    assert provider.fetch_fixtures("FA Cup", 2026) == [english]
+    assert provider.fetch_fixtures("FA Cup", 2026) == [normalize_match(english)]
     data = foreign
     assert provider.fetch_fixtures("FA Cup", 2026) == []
 
@@ -105,7 +105,7 @@ def test_engine_uses_highlightly_for_uel_and_skips_thesportsdb(db_session):
     fa = MagicMock()
     fa.fetch_fixtures.return_value = []
     hl = HighlightlyProvider(api_key="hl-key")
-    hl.fetch_fixtures = MagicMock(return_value=[UEL_MATCH])
+    hl.fetch_fixtures = MagicMock(return_value=[normalize_match(UEL_MATCH)])
     tsdb = MagicMock()
     engine = IngestionEngine(
         fd_provider=fd,
@@ -167,7 +167,7 @@ def test_highlightly_shifted_kickoff_updates_unique_pairing(db_session):
     fa = MagicMock()
     fa.fetch_fixtures.return_value = []
     hl = HighlightlyProvider(api_key="hl-key")
-    hl.fetch_fixtures = MagicMock(return_value=[UEL_MATCH])
+    hl.fetch_fixtures = MagicMock(return_value=[normalize_match(UEL_MATCH)])
     engine = IngestionEngine(
         fd_provider=fd,
         openfootball_provider=MagicMock(),

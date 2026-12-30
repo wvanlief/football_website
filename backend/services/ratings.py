@@ -82,11 +82,9 @@ def _baseline(team: Team, matches_by_baseline: Counter) -> int:
         return country_baseline(team.country_code)
     if matches_by_baseline:
         return max(matches_by_baseline, key=lambda baseline: (matches_by_baseline[baseline], baseline))
-    # A club without a known country got the first letters of its name as a code
-    # (#227): "PAR" may be Parma, so such a code says nothing.
-    if team.country_code == team.name[:3].upper():
-        return DEFAULT_BASELINE
-    return country_baseline(team.country_code)
+    # Imported here because the ingestion package imports this module.
+    from backend.services.ingestion.club_country import country_of
+    return country_baseline(country_of(team))
 
 
 def regional_baselines(db: Session, teams: Iterable[Team]) -> dict[int, int]:

@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from backend.database import Competition, Fixture, FixtureOdds, Team, ODDS_SOURCE_BOOKMAKER, ODDS_SOURCE_MODEL
 from backend.utils import fetch_json_with_retry, redact_secrets
-from backend.services.ingestion.normalizer import NameNormalizer
+from backend.services.ingestion.normalizer import NameNormalizer, fold_name
 from backend.services.ratings import current_rating
 
 def calculate_default_odds(home_elo: int, away_elo: int, neutral_venue: bool = True, home_advantage: int = 100) -> tuple[float, float, float]:
@@ -105,6 +105,11 @@ def update_odds_from_api(fixtures: list, db: Session, sport_key: str = "soccer_f
         return
         
     normalizer = NameNormalizer()
+
+    def pairing(home: str, away: str) -> tuple[str, str]:
+        """The same key for a stored name and the API's spelling of it."""
+        return fold_name(normalizer.lookup_key(home)), fold_name(normalizer.lookup_key(away))
+
     print(f"Fetching odds from The Odds API for {sport_key}...")
     # The Odds API takes its key as a query parameter, so this URL is a
     # secret: it is never cached, and logs show it redacted.
@@ -143,17 +148,15 @@ def update_odds_from_api(fixtures: list, db: Session, sport_key: str = "soccer_f
                 print(f"Odds API: {home} vs {away} skipped: malformed outcome ({exc!r}).")
                 continue
 
-            odds_lookup[(home, away)] = (h_odds, d_odds, a_odds)
+            odds_lookup[pairing(home, away)] = (h_odds, d_odds, a_odds)
                 
         count = 0
         now_time = datetime.now(timezone.utc)
         for f in fixtures:
             if not f.home_team or not f.away_team:
                 continue
-            home_name = f.home_team.name
-            away_name = f.away_team.name
-            key = (home_name, away_name)
-            rev_key = (away_name, home_name)
+            key = pairing(f.home_team.name, f.away_team.name)
+            rev_key = key[::-1]
             
             odds_found = None
             if key in odds_lookup:

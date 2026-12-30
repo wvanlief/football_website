@@ -206,11 +206,12 @@ def test_seed_all_records_skipped_team_request(db_session, monkeypatch):
             status="skipped", message="team request skipped"
         ),
     )
-    monkeypatch.setattr(
-        seeder_module,
-        "seed_competition",
-        lambda *args, **kwargs: MagicMock(status="success", message=""),
-    )
+
+    def seed_competition(*args, seed_teams, **kwargs):
+        seed_teams()
+        return MagicMock(status="success", message="")
+
+    monkeypatch.setattr(seeder_module, "seed_competition", seed_competition)
 
     result = seeder_module._seed_all(db_session)
 

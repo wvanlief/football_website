@@ -63,7 +63,7 @@ def test_bare_invocation_never_reaches_the_world_cup_seed(monkeypatch):
     def _no_session():
         raise AssertionError("a bare CLI call opened a database session")
 
-    monkeypatch.setattr(cli, "SessionLocal", _no_session)
+    monkeypatch.setattr(cli, "open_session", _no_session)
     monkeypatch.setattr(cli, "seed_database", lambda db: seeded.append(db))
 
     assert _run_cli(monkeypatch) != 0
@@ -79,7 +79,6 @@ def test_missing_required_option_exits_non_zero(tmp_path):
 
 
 def test_failed_seed_result_exits_non_zero(monkeypatch, db_session):
-    monkeypatch.setattr(cli, "SessionLocal", lambda: db_session)
     monkeypatch.setattr(
         cli, "seed_database", lambda db: SeedResult(status="error", message="boom")
     )
@@ -88,7 +87,6 @@ def test_failed_seed_result_exits_non_zero(monkeypatch, db_session):
 
 
 def test_successful_seed_result_exits_zero(monkeypatch, db_session):
-    monkeypatch.setattr(cli, "SessionLocal", lambda: db_session)
     monkeypatch.setattr(cli, "seed_database", lambda db: SeedResult(status="success"))
 
     assert _run_cli(monkeypatch, "seed-wc") == 0
@@ -97,7 +95,6 @@ def test_successful_seed_result_exits_zero(monkeypatch, db_session):
 @pytest.mark.parametrize("command", ["apply-elo-matches", "review-elo-matches"])
 def test_failed_elo_command_exits_non_zero(monkeypatch, db_session, tmp_path, command):
     # apply: the review file is missing. review: the database has no club teams.
-    monkeypatch.setattr(cli, "SessionLocal", lambda: db_session)
     review_file = tmp_path / "missing" / "elo_name_review.json"
 
     assert _run_cli(monkeypatch, command, f"--file={review_file}") == 1
@@ -105,7 +102,6 @@ def test_failed_elo_command_exits_non_zero(monkeypatch, db_session, tmp_path, co
 
 
 def test_valid_apply_elo_matches_exits_zero(monkeypatch, db_session, tmp_path):
-    monkeypatch.setattr(cli, "SessionLocal", lambda: db_session)
     review_file = tmp_path / "elo_name_review.json"
     review_file.write_text(json.dumps([]), encoding="utf-8")
 

@@ -8,20 +8,17 @@ uses now.
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional, TypeVar
 
-from sqlalchemy import and_, or_
+from sqlalchemy import and_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from backend.database import Fixture, Tournament
+from backend.services.ingestion.fixture_identity import unstamped_clause
 
 T = TypeVar("T")
 
 RECOMMENDED_MIN_SCORE = 65.0
 RECOMMENDED_MIN_COUNT = 7
 OFFSEASON_FIXTURE_LIMIT = 100
-
-
-def has_provider_fixture_id(api_id) -> bool:
-    return api_id is not None and str(api_id).strip() != ""
 
 
 def active_tournament_ids(db: Session) -> list[int]:
@@ -54,17 +51,16 @@ def scheduled_unstamped_clause(db: Session, target_ids: list[int]):
         return True
     stamped_ids = {
         tournament_id
-        for tournament_id, api_id in db.query(Fixture.tournament_id, Fixture.api_id)
-        .filter(Fixture.tournament_id.in_(target_ids))
-        .all()
-        if has_provider_fixture_id(api_id)
+        for (tournament_id,) in db.query(Fixture.tournament_id)
+        .filter(Fixture.tournament_id.in_(target_ids), ~unstamped_clause())
+        .distinct()
     }
     if not stamped_ids:
         return True
     return ~and_(
         Fixture.tournament_id.in_(stamped_ids),
         Fixture.status == "Scheduled",
-        or_(Fixture.api_id.is_(None), Fixture.api_id == ""),
+        unstamped_clause(),
     )
 
 

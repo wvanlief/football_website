@@ -5,14 +5,13 @@ One fixtures call per league. Squad endpoints and badge CDN hosts are out of sco
 from __future__ import annotations
 
 import os
-import re
-from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy.orm import Session
-
 from backend.utils import fetch_json_with_retry, redact_secrets
-from backend.services.ingestion.team_resolver import TeamResolver
+from backend.services.ingestion.normalized_match import (
+    Club, League, NormalizedMatch, ROUND_ROBIN_STAGES, as_goals, league_phase_cup_round, parse_utc, read_round,
+    report_refused, unknown_words,
+)
 
 PROVIDER_NAME = "football_api"
 BASE_URL = "https://v3.football.api-sports.io"
@@ -23,14 +22,18 @@ LEAGUE_ID_BY_NAME = {
     "UEFA Conference League": 848,
 }
 
+# UEFA cups with a league phase, the Champions League included.
+LEAGUE_PHASE_IDS = {2, *LEAGUE_ID_BY_NAME.values()}
+
 STATUS_MAP = {
     "NS": "Scheduled",
     "TBD": "Scheduled",
     "PST": "Postponed",
-    "CANC": "Postponed",
-    "ABD": "Postponed",
-    "AWD": "Postponed",
-    "WO": "Postponed",
+    "CANC": "Cancelled",
+    "SUSP": "Suspended",
+    "ABD": "Suspended",  # Started, but neither finished nor annulled yet.
+    "AWD": "Finished",
+    "WO": "Finished",
     "1H": "Live",
     "HT": "Live",
     "2H": "Live",
@@ -45,46 +48,53 @@ STATUS_MAP = {
 }
 
 
-def _as_score(value) -> Optional[int]:
-    if isinstance(value, bool) or value is None:
-        return None
-    if isinstance(value, int):
-        return value
-    try:
-        return int(str(value).strip())
-    except (TypeError, ValueError):
-        return None
+def _league_id(item: dict):
+    return (item.get("league") or {}).get("id")
 
 
-def live_score_fields(item: dict) -> Optional[dict]:
-    """Names, kickoff, status, and scores. Does not create teams or fixtures."""
-    if not isinstance(item, dict):
-        return None
+def normalize_match(item: dict) -> Optional[NormalizedMatch]:
     fixture = item.get("fixture") or {}
-    teams = item.get("teams") or {}
-    home_name = (teams.get("home") or {}).get("name") or ""
-    away_name = (teams.get("away") or {}).get("name") or ""
-    if not home_name or not away_name:
-        return None
-    short = ((fixture.get("status") or {}).get("short") or "NS").upper()
-    status = STATUS_MAP.get(short, "Scheduled")
-    goals = item.get("goals") or {}
-    home_score = _as_score(goals.get("home"))
-    away_score = _as_score(goals.get("away"))
-    if status == "Finished" and (home_score is None or away_score is None):
-        status = "Live"
     league = item.get("league") or {}
-    return {
-        "match_id": fixture.get("id"),
-        "date_utc": _parse_date(fixture.get("date")),
-        "home_name": home_name,
-        "away_name": away_name,
-        "status": status,
-        "home_score": home_score,
-        "away_score": away_score,
-        "league_id": league.get("id"),
-        "league_name": league.get("name") or "",
-    }
+    teams = item.get("teams") or {}
+    home, away = teams.get("home") or {}, teams.get("away") or {}
+    match_id, kickoff = fixture.get("id"), parse_utc(fixture.get("date"))
+    if match_id is None or kickoff is None or not home.get("name") or not away.get("name"):
+        report_refused(PROVIDER_NAME, match_id, f"no id, club or valid date ({fixture.get('date')!r})")
+        return None
+
+    short = ((fixture.get("status") or {}).get("short") or "NS").upper()
+    round_ = read_round(league.get("round"))
+    if league.get("id") in LEAGUE_PHASE_IDS:
+        round_ = league_phase_cup_round(round_, kickoff)
+    # ``goals`` counts extra time but not the shootout.
+    goals = item.get("goals") or {}
+    score = item.get("score") or {}
+    penalties, extra_time = score.get("penalty") or {}, score.get("extratime") or {}
+    return NormalizedMatch(
+        api_id=f"fa_{match_id}",
+        provider=PROVIDER_NAME,
+        kickoff=kickoff,
+        home=Club(home["name"], home.get("id")),
+        away=Club(away["name"], away.get("id")),
+        status=STATUS_MAP.get(short, "Scheduled"),
+        stage=round_.stage,
+        matchday=round_.matchday if round_.stage in ROUND_ROBIN_STAGES else None,
+        home_score=as_goals(goals.get("home")),
+        away_score=as_goals(goals.get("away")),
+        home_penalties=as_goals(penalties.get("home")),
+        away_penalties=as_goals(penalties.get("away")),
+        extra_time=short == "AET" or as_goals(extra_time.get("home")) is not None,
+        leg_number=round_.leg_number,
+        league=League(league.get("id"), league.get("name") or ""),
+        unknown=unknown_words(
+            status=None if short in STATUS_MAP else short,
+            round=None if round_.stage else league.get("round"),
+        ),
+    )
+
+
+def _has_result_or_needs_none(match: NormalizedMatch) -> bool:
+    return match.status != "Finished" or None not in (match.home_score, match.away_score)
 
 
 def get_football_api_key() -> Optional[str]:
@@ -92,52 +102,27 @@ def get_football_api_key() -> Optional[str]:
     return value or None
 
 
-def _parse_date(raw: Optional[str]) -> Optional[datetime]:
-    if not raw:
-        return None
-    try:
-        parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
-
-
-def _stage_and_matchday(round_name: Optional[str]) -> tuple[str, Optional[int]]:
-    text = (round_name or "").strip()
-    lower = text.lower()
-    matchday = None
-    numbered = re.search(r"(\d+)\s*$", text)
-    if numbered:
-        matchday = int(numbered.group(1))
-    if "league stage" in lower or "league phase" in lower:
-        return "League Phase", matchday
-    if "qualif" in lower:
-        return "Qualifying", None
-    if "group" in lower:
-        return "Group Stage", matchday
-    return "Regular Season", matchday
-
-
 class FootballApiProvider:
-    """Fetch a season fixture list from API-Football and normalize it for upsert."""
+    """Fetch a season, a date or the running matches as ``NormalizedMatch``."""
 
-    def __init__(self, api_key: Optional[str] = None, team_resolver: Optional[TeamResolver] = None):
+    # ``Competition.api_league_id`` holds this provider's league ids.
+    uses_catalog_league_id = True
+
+    def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key if api_key is not None else get_football_api_key()
-        self.team_resolver = team_resolver or TeamResolver()
-        self.last_request_skipped = False
+        # League ids of the matches the last date request refused. They had a row that day.
+        self.last_refused: set = set()
 
     def fetch_fixtures(
         self,
         competition_name: str,
         season: int,
         league_id: Optional[int] = None,
-    ) -> list[dict]:
+    ) -> list[NormalizedMatch]:
+        """Every match of a season. One that is over without a score is left to the next provider."""
         resolved_league = league_id or LEAGUE_ID_BY_NAME.get(competition_name)
         if not resolved_league or not self.api_key:
             return []
-        self.last_request_skipped = False
         url = f"{BASE_URL}/fixtures?league={resolved_league}&season={season}"
         try:
             payload = fetch_json_with_retry(
@@ -152,14 +137,25 @@ class FootballApiProvider:
         if not isinstance(payload, dict):
             return []
         response = payload.get("response") or []
-        return response if isinstance(response, list) else []
+        return self._normalize(response) if isinstance(response, list) else []
 
-    def fetch_fixtures_by_date(self, match_date: str) -> tuple[list[dict], bool]:
+    def _normalize(self, items: list[dict]) -> list[NormalizedMatch]:
+        matches, self.last_refused = [], set()
+        for item in items:
+            match = normalize_match(item)
+            if match and _has_result_or_needs_none(match):
+                matches.append(match)
+            else:
+                self.last_refused.add(_league_id(item))
+        return matches
+
+    def fetch_fixtures_by_date(self, match_date: str) -> tuple[list[NormalizedMatch], bool]:
         """One ``GET /fixtures?date=`` call.
 
         Returns ``(fixtures, failed)``. ``failed`` is true on HTTP 4xx or transport
         errors, and on a 200 whose body reports errors. An empty 200 is ``([], False)``.
         """
+        self.last_refused = set()
         if not self.api_key:
             return [], False
         url = f"{BASE_URL}/fixtures?date={match_date}"
@@ -182,9 +178,9 @@ class FootballApiProvider:
         response = payload.get("response") or []
         if not isinstance(response, list):
             return [], True
-        return response, False
+        return self._normalize(response), False
 
-    def fetch_live_fixtures(self) -> tuple[list[dict], bool]:
+    def fetch_live_fixtures(self) -> tuple[list[NormalizedMatch], bool]:
         """One ``GET /fixtures?live=all`` call. No cache.
 
         Returns ``(fixtures, failed)``. A rate-limit placeholder and transport
@@ -208,85 +204,4 @@ class FootballApiProvider:
         response = payload.get("response") or []
         if not isinstance(response, list):
             return [], True
-        return response, False
-
-    @staticmethod
-    def is_valid_fixture_payload(item: dict) -> bool:
-        """Check normalization requirements without mutating teams or mappings."""
-        if not isinstance(item, dict):
-            return False
-        fixture = item.get("fixture") or {}
-        fixture_id = fixture.get("id")
-        date_utc = _parse_date(fixture.get("date"))
-        teams = item.get("teams") or {}
-        home = teams.get("home") or {}
-        away = teams.get("away") or {}
-        home_name = home.get("name") or ""
-        away_name = away.get("name") or ""
-        if fixture_id is None or not date_utc or not home_name or not away_name:
-            return False
-
-        short = ((fixture.get("status") or {}).get("short") or "NS").upper()
-        goals = item.get("goals") or {}
-        return STATUS_MAP.get(short, "Scheduled") != "Finished" or (
-            goals.get("home") is not None and goals.get("away") is not None
-        )
-
-    def normalize_fixture_payload(
-        self,
-        db: Session,
-        item: dict,
-        tournament_id: int,
-        competition_type: str = "Cup",
-    ) -> Optional[dict]:
-        if not self.is_valid_fixture_payload(item):
-            return None
-        fixture = item.get("fixture") or {}
-        fixture_id = fixture.get("id")
-        date_utc = _parse_date(fixture.get("date"))
-        teams = item.get("teams") or {}
-        home = teams.get("home") or {}
-        away = teams.get("away") or {}
-        home_name = home.get("name") or ""
-        away_name = away.get("name") or ""
-
-        team_type = "National" if competition_type == "International" else "Club"
-        home_team = self.team_resolver.resolve(
-            db,
-            provider_name=PROVIDER_NAME,
-            raw_name=home_name,
-            external_id=home.get("id"),
-            team_type=team_type,
-        )
-        away_team = self.team_resolver.resolve(
-            db,
-            provider_name=PROVIDER_NAME,
-            raw_name=away_name,
-            external_id=away.get("id"),
-            team_type=team_type,
-        )
-
-        league = item.get("league") or {}
-        stage, matchday = _stage_and_matchday(league.get("round"))
-        short = ((fixture.get("status") or {}).get("short") or "NS").upper()
-        status = STATUS_MAP.get(short, "Scheduled")
-        goals = item.get("goals") or {}
-        home_score = goals.get("home")
-        away_score = goals.get("away")
-
-        return {
-            "api_id": f"fa_{fixture_id}",
-            "provider": PROVIDER_NAME,
-            "provider_name": PROVIDER_NAME,
-            "tournament_id": tournament_id,
-            "home_team": home_team,
-            "away_team": away_team,
-            "home_team_name": home_name,
-            "away_team_name": away_name,
-            "date_utc": date_utc,
-            "stage": stage,
-            "matchday_number": matchday,
-            "status": status,
-            "home_score": home_score,
-            "away_score": away_score,
-        }
+        return [match for item in response if (match := normalize_match(item))], False

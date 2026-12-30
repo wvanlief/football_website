@@ -4,7 +4,7 @@ Date: 2026-08-07
 
 ## Status
 
-Accepted (updated 2026-09-13: API-Football removed as a live source)
+Accepted (updated 2026-09-13: API-Football removed as a live source; updated 2026-12-30: providers share one match shape)
 
 ## Context
 
@@ -18,6 +18,7 @@ We need a multi-source ingestion engine that can seamlessly combine **Football-D
 2. **External Entity Mapping Tables**: Decouple external provider IDs from core `Team` and `Competition` models using relational mapping tables (`ExternalTeamMapping` and `ExternalCompetitionMapping` storing `provider_name`, `external_id`, and `internal_id`). `Team.api_id` and `Competition.api_league_id` remain opaque catalog / badge-cache identifiers, not live API-Football lookup keys.
 3. **Dedicated Odds Route**: Live and pre-match bookmaker odds remain decoupled from schedule sync and are routed strictly through `The Odds API`.
 4. **Live Scoring Scope**: Daily results and live-score polling use Football-Data.org matches (`GET /v4/matches` with `dateFrom`/`dateTo`), not a per-league loop or a retired vendor client.
+5. **One Match Shape**: Every provider returns `NormalizedMatch` (`backend/services/ingestion/normalized_match.py`) for its season and date fetches. Its constructor refuses a status or stage outside the shared vocabulary. The tables that translate a provider's own codes stay in that provider's module. Providers do not touch the database, and the engine does not ask which provider answered.
 
 ## Consequences
 
