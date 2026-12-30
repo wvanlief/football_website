@@ -166,6 +166,16 @@ class CompetitionSyncAdapter(BaseFormatAdapter):
             self._fetch_json_with_retry or updater_module.fetch_json_with_retry,
         )
 
+    @staticmethod
+    def _sync_national_ratings(db: Session, comp: Competition, now_time: datetime) -> None:
+        """National teams only: the daily update syncs all clubs itself, once."""
+        if not elo_service.is_international(comp):
+            return
+        try:
+            elo_service.sync_ratings_for_competition(db, comp, now_time)
+        except Exception as e:
+            print(f"Warning: Failed to sync Elo ratings: {e}")
+
     def sync_results(self, db: Session, tourney: Tournament) -> tuple[int, int]:
         """
         Syncs fixture results from Football-Data.org when mapped, otherwise the
@@ -216,10 +226,7 @@ class CompetitionSyncAdapter(BaseFormatAdapter):
                     updated, finished = apply_matches_to_existing_fixtures(
                         db, matches, tournament_id=tourney.id
                     )
-                    try:
-                        elo_service.sync_ratings_for_competition(db, comp, now_time)
-                    except Exception as e:
-                        print(f"Warning: Failed to sync Elo ratings: {e}")
+                    self._sync_national_ratings(db, comp, now_time)
                     db.commit()
                     return 0, updated + finished
             except Exception as e:
@@ -401,10 +408,7 @@ class CompetitionSyncAdapter(BaseFormatAdapter):
                 fixture.home_score = feed_home_score
                 fixture.away_score = feed_away_score
 
-        try:
-            elo_service.sync_ratings_for_competition(db, comp, now_time)
-        except Exception as e:
-            print(f"Warning: Failed to sync Elo ratings: {e}")
+        self._sync_national_ratings(db, comp, now_time)
 
         db.commit()
         return fixtures_created, fixtures_updated_results
