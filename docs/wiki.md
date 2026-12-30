@@ -124,6 +124,8 @@ Since ClubElo uses distinct team spellings, ELO integration uses a fuzzy-matched
 2. **Review and approve**:
    Open `elo_name_review.json` and change the `"status"` of correct matches to `"approved"`. Correct any club name mismatches manually (e.g. mapping `"Nottingham Forest"` to `"Forest"`).
    Add `"reviewed_by"` to every row you decide on, approved or left at `"needs_review"`. Re-running `review-elo-matches` keeps those rows as written, and a test fails on any approval below `0.85` without the marker or any ClubElo name approved for two teams.
+   `clubelo_name` may be the name shown on the Ranking page, which cuts names at 16 characters, or the club's link there (`Fortaleza CE` for `/fortaleza-ce`). Use the link when two clubs share a shown name.
+   A club without a row is looked up by its own name. When ClubElo gives that name to another club, map the right one, or leave the row at `"needs_review"` with the same name and `"reviewed_by"`: the sync then skips the club (`Portuguesa`).
    
 3. **Commit approved mappings**:
    ```bash
@@ -185,7 +187,7 @@ FOOTBALL_DATA_ORG_KEY=your_football_data_org_key
 
 ### 4.3 ELO Gating Optimization
 To prevent unnecessary external HTTP requests:
-* **Club ELO Sync (ClubElo)**: Automatically gated to execute at most once per UTC day by checking the latest `EloHistory` records. Regional baselines are never written there, so they cannot block that sync.
+* **Club ELO Sync (ClubElo)**: Runs in every daily update, whatever the results sync returned (`elo.sync_club_ratings`). Automatically gated to execute at most once per UTC day by checking the latest `EloHistory` records. A failed fetch writes none, so the next run tries again, and it never undoes stored results. Regional baselines are never written there, so they cannot block that sync.
 * **National ELO Sync (eloratings.net)**: Only synced during active international matches.
 
 ---

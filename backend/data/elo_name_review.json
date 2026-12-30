@@ -106,9 +106,8 @@
     "clubelo_name": "Paphos",
     "confidence": 0.73,
     "elo": 1561,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Unverified: 'Paphos' may be a different Paphos club."
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "NEC Nijmegen",
@@ -317,11 +316,11 @@
   },
   {
     "api_football_name": "Deportivo La Coruna",
-    "clubelo_name": "Deportivo",
-    "confidence": 0.5,
-    "elo": null,
+    "clubelo_name": "Depor",
+    "confidence": 0.42,
+    "elo": 1689,
     "status": "approved",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Coventry",
@@ -644,12 +643,11 @@
   },
   {
     "api_football_name": "Heart Of Midlothian",
-    "clubelo_name": "Hertha",
-    "confidence": 0.48,
-    "elo": 1461,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Wrong club: 'Hertha' is Hertha BSC."
+    "clubelo_name": "Hearts",
+    "confidence": 0.4,
+    "elo": 1565,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Lazio",
@@ -941,13 +939,6 @@
     "status": "approved"
   },
   {
-    "api_football_name": "Atletico Madrid",
-    "clubelo_name": "Atletico",
-    "confidence": 1.0,
-    "elo": 1827,
-    "status": "approved"
-  },
-  {
     "api_football_name": "Athletic Club",
     "clubelo_name": "Bilbao",
     "confidence": 1.0,
@@ -957,29 +948,26 @@
   {
     "api_football_name": "Víkingur Reykjavík",
     "clubelo_name": "Vikingur",
-    "confidence": 0.62,
-    "elo": 1285,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Unverified: 'Vikingur' may be Vikingur Gota, also in the DB."
+    "confidence": 0.54,
+    "elo": 1519,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Gornik Zabrze",
     "clubelo_name": "Gornik",
     "confidence": 0.63,
-    "elo": 1452,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Unverified: 'Gornik' may be Gornik Leczna."
+    "elo": 1599,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Lech Poznan",
-    "clubelo_name": "Lechia",
-    "confidence": 0.59,
-    "elo": 1396,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Wrong club: 'Lechia' is Lechia Gdansk."
+    "clubelo_name": "Lech",
+    "confidence": 0.53,
+    "elo": 1675,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "The New Saints",
@@ -997,12 +985,11 @@
   },
   {
     "api_football_name": "Hapoel Beer Sheva",
-    "clubelo_name": "Hapoel Eran Hadera",
-    "confidence": 0.74,
-    "elo": 1190,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Wrong club: 'Hapoel Eran Hadera' is Hapoel Hadera."
+    "clubelo_name": "Beer-Sheva",
+    "confidence": 0.67,
+    "elo": 1575,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Vardar Skopje",
@@ -1035,12 +1022,11 @@
   },
   {
     "api_football_name": "Universitatea Craiova",
-    "clubelo_name": "Universitatea Cluj",
-    "confidence": 0.77,
-    "elo": 1433,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Wrong club: 'Universitatea Cluj' is a different club."
+    "clubelo_name": "Craiova",
+    "confidence": 0.5,
+    "elo": 1612,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Sturm Graz",
@@ -1051,12 +1037,11 @@
   },
   {
     "api_football_name": "Levski Sofia",
-    "clubelo_name": "Lok Sofia",
-    "confidence": 0.76,
-    "elo": 1193,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Wrong club: 'Lok Sofia' is Lokomotiv Sofia."
+    "clubelo_name": "Levski",
+    "confidence": 0.67,
+    "elo": 1577,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Shamrock Rovers",
@@ -1085,10 +1070,9 @@
     "api_football_name": "Lincoln Red Imps FC",
     "clubelo_name": "Lincoln",
     "confidence": 0.54,
-    "elo": 1065,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Unverified: 'Lincoln' may be Lincoln City."
+    "elo": 1339,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Sutjeska",
@@ -1124,10 +1108,9 @@
     "api_football_name": "KuPS",
     "clubelo_name": "Kuopio",
     "confidence": 0.6,
-    "elo": 1296,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Unverified: ClubElo name for KuPS not confirmed."
+    "elo": 1444,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Mjällby AIF",
@@ -1153,29 +1136,27 @@
   },
   {
     "api_football_name": "Gyori ETO FC",
-    "clubelo_name": "Lorient",
-    "confidence": 0.53,
-    "elo": 1639,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Wrong club: 'Lorient' is FC Lorient."
+    "clubelo_name": "Gyoer",
+    "confidence": 0.47,
+    "elo": 1584,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Egnatia Rrogozhinë",
-    "clubelo_name": "Egnatia",
-    "confidence": 0.56,
-    "elo": 1157,
+    "clubelo_name": "Egnatia Rrogozhine",
+    "confidence": 0.94,
+    "elo": 1438,
     "status": "approved",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Inter Club d'Escaldes",
-    "clubelo_name": "Atletic Club Escaldes",
-    "confidence": 0.71,
-    "elo": 944,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Wrong club: 'Atletic Club Escaldes' is a different Andorran club."
+    "clubelo_name": "Escaldes",
+    "confidence": 0.55,
+    "elo": 1340,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Borac Banja Luka",
@@ -1186,19 +1167,19 @@
   },
   {
     "api_football_name": "Omonia Nicosia",
-    "clubelo_name": "Monaco",
+    "clubelo_name": "Omonia",
     "confidence": 0.6,
-    "elo": 1717,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Wrong club: 'Monaco' is AS Monaco."
+    "elo": 1621,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Saburtalo",
-    "clubelo_name": "Saburtalo",
-    "confidence": 1.0,
-    "elo": 1149,
-    "status": "approved"
+    "clubelo_name": "Iberia 1999",
+    "confidence": 0.1,
+    "elo": 1385,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Ararat-Armenia",
@@ -1239,29 +1220,27 @@
   },
   {
     "api_football_name": "ML Vitebsk",
-    "clubelo_name": "Gil Vicente",
-    "confidence": 0.57,
-    "elo": 1507,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Wrong club: 'Gil Vicente' is a Portuguese club."
+    "clubelo_name": "FK Maxline Vitebsk",
+    "confidence": 0.71,
+    "elo": 1478,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Riga",
     "clubelo_name": "FK Riga",
     "confidence": 0.73,
-    "elo": 1283,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Unverified: 'FK Riga' may be a different club from Riga FC."
+    "elo": 1501,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Sabah FA",
-    "clubelo_name": "Sabah",
-    "confidence": 0.77,
-    "elo": 1311,
+    "clubelo_name": "Sabah FK",
+    "confidence": 0.88,
+    "elo": 1559,
     "status": "approved",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)"
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Drita",
@@ -1281,12 +1260,11 @@
   },
   {
     "api_football_name": "Qarabağ FK",
-    "clubelo_name": "Ararat",
-    "confidence": 0.62,
-    "elo": 1246,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Wrong club: 'Ararat' is an Armenian club."
+    "clubelo_name": "Karabakh Agdam",
+    "confidence": 0.5,
+    "elo": 1577,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Sheriff Tiraspol",
@@ -1357,12 +1335,11 @@
   },
   {
     "api_football_name": "Vestri",
-    "clubelo_name": "Estoril",
-    "confidence": 0.77,
-    "elo": 1493,
-    "status": "needs_review",
-    "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
-    "note": "Wrong club: 'Estoril' is a Portuguese club."
+    "clubelo_name": "IF Vestri",
+    "confidence": 0.8,
+    "elo": 973,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
   },
   {
     "api_football_name": "Aluminij",
@@ -1424,5 +1401,2606 @@
     "status": "needs_review",
     "reviewed_by": "agent review for #226 (offline, not checked against live ClubElo)",
     "note": "Wrong club: 'Groningen' is FC Groningen."
+  },
+  {
+    "api_football_name": "Argentinos JRS",
+    "clubelo_name": "Argentinos Juniors",
+    "confidence": 0.88,
+    "elo": 1737,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Atletico DE Rafaela",
+    "clubelo_name": "Atletico Rafaela",
+    "confidence": 0.91,
+    "elo": 1515,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Atletico Tucuman",
+    "clubelo_name": "Atletico Tucuman",
+    "confidence": 1.0,
+    "elo": 1635,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Belgrano Cordoba",
+    "clubelo_name": "Belgrano",
+    "confidence": 0.67,
+    "elo": 1696,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Central Cordoba de Santiago",
+    "clubelo_name": "Central Cordoba SDE",
+    "confidence": 0.78,
+    "elo": 1599,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Ciudad de Bolívar",
+    "clubelo_name": "Ciudad de Bolíva",
+    "confidence": 0.97,
+    "elo": 1551,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Defensa Y Justicia",
+    "clubelo_name": "DyJ",
+    "confidence": 0.29,
+    "elo": 1652,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Deportivo Madryn",
+    "clubelo_name": "Deportivo Madryn",
+    "confidence": 1.0,
+    "elo": 1644,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Deportivo Maipu",
+    "clubelo_name": "Deportivo Maipu",
+    "confidence": 1.0,
+    "elo": 1575,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Deportivo Moron",
+    "clubelo_name": "Deportivo Moron",
+    "confidence": 1.0,
+    "elo": 1581,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Deportivo Riestra",
+    "clubelo_name": "Riestra",
+    "confidence": 0.58,
+    "elo": 1595,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Estudiantes L.P.",
+    "clubelo_name": "Estudiantes",
+    "confidence": 0.81,
+    "elo": 1711,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Estudiantes de Rio Cuarto",
+    "clubelo_name": "Rio Cuarto",
+    "confidence": 0.57,
+    "elo": 1528,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Gimnasia Jujuy",
+    "clubelo_name": "Gimnasia de Jujuy",
+    "confidence": 0.9,
+    "elo": 1590,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Gimnasia L.P.",
+    "clubelo_name": "Gimnasia LP",
+    "confidence": 0.92,
+    "elo": 1700,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Gimnasia M.",
+    "clubelo_name": "GyE Mendoza",
+    "confidence": 0.27,
+    "elo": 1647,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Gimnasia Y Tiro",
+    "clubelo_name": "Gimnasia y Tiro de Salta",
+    "confidence": 0.77,
+    "elo": 1583,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Huracan",
+    "clubelo_name": "Huracan",
+    "confidence": 1.0,
+    "elo": 1673,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Independ. Rivadavia",
+    "clubelo_name": "Ind Rivadavia",
+    "confidence": 0.81,
+    "elo": 1716,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Instituto Cordoba",
+    "clubelo_name": "Instituto",
+    "confidence": 0.69,
+    "elo": 1703,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Lanus",
+    "clubelo_name": "Lanus",
+    "confidence": 1.0,
+    "elo": 1701,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Midland",
+    "clubelo_name": "Ferrocarril Midl",
+    "confidence": 0.35,
+    "elo": 1614,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Newells Old Boys",
+    "clubelo_name": "Newells Old Boys",
+    "confidence": 1.0,
+    "elo": 1630,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "San Martin S.J.",
+    "clubelo_name": "San Martin de San Juan",
+    "confidence": 0.7,
+    "elo": 1591,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "San Martin Tucuman",
+    "clubelo_name": "San Martin de Tucuman",
+    "confidence": 0.92,
+    "elo": 1576,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Sarmiento Junin",
+    "clubelo_name": "Sarmiento",
+    "confidence": 0.75,
+    "elo": 1612,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Talleres Cordoba",
+    "clubelo_name": "Talleres",
+    "confidence": 0.67,
+    "elo": 1641,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Tristan Suarez",
+    "clubelo_name": "Tristan Suarez",
+    "confidence": 1.0,
+    "elo": 1601,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Union Santa Fe",
+    "clubelo_name": "Union de Santa Fe",
+    "confidence": 0.9,
+    "elo": 1638,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Velez Sarsfield",
+    "clubelo_name": "Velez Sarsfield",
+    "confidence": 1.0,
+    "elo": 1716,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "AO Itabaiana",
+    "clubelo_name": "Itabaiana",
+    "confidence": 0.86,
+    "elo": 1428,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "America Mineiro",
+    "clubelo_name": "America MG",
+    "confidence": 0.72,
+    "elo": 1540,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Anápolis",
+    "clubelo_name": "Anápolis GO",
+    "confidence": 0.84,
+    "elo": 1501,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Atletico Goianiense",
+    "clubelo_name": "Atletico Goianiense",
+    "confidence": 1.0,
+    "elo": 1654,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Atletico Paranaense",
+    "clubelo_name": "Athletico Paranaense",
+    "confidence": 0.97,
+    "elo": 1707,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Atletico-MG",
+    "clubelo_name": "Atletico Mineiro",
+    "confidence": 0.67,
+    "elo": 1694,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Avai",
+    "clubelo_name": "Avai SC",
+    "confidence": 0.73,
+    "elo": 1579,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "CRB",
+    "clubelo_name": "CR Brasil",
+    "confidence": 0.5,
+    "elo": 1632,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "CSA",
+    "clubelo_name": "CSA AL",
+    "confidence": 0.67,
+    "elo": 1525,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Ceara",
+    "clubelo_name": "Ceara CE",
+    "confidence": 0.77,
+    "elo": 1619,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Chapecoense-sc",
+    "clubelo_name": "Chapecoense",
+    "confidence": 0.88,
+    "elo": 1585,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Confiança",
+    "clubelo_name": "AD Confianca SE",
+    "confidence": 0.67,
+    "elo": 1452,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Cuiaba",
+    "clubelo_name": "Cuiaba",
+    "confidence": 1.0,
+    "elo": 1606,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Fortaleza EC",
+    "clubelo_name": "Fortaleza CE",
+    "confidence": 0.92,
+    "elo": 1682,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Goias",
+    "clubelo_name": "Goias",
+    "confidence": 1.0,
+    "elo": 1636,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Gremio",
+    "clubelo_name": "Gremio",
+    "confidence": 1.0,
+    "elo": 1696,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Guarani Campinas",
+    "clubelo_name": "Guarani SP",
+    "confidence": 0.69,
+    "elo": 1547,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Maranhão",
+    "clubelo_name": "Maranhao",
+    "confidence": 0.88,
+    "elo": 1522,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Maringá",
+    "clubelo_name": "Maringá PR",
+    "confidence": 0.82,
+    "elo": 1548,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Operario-PR",
+    "clubelo_name": "Operario Ferroviario PR",
+    "confidence": 0.59,
+    "elo": 1610,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "RB Bragantino",
+    "clubelo_name": "Red Bull Bragantino",
+    "confidence": 0.81,
+    "elo": 1698,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Retrô",
+    "clubelo_name": "Retro PE",
+    "confidence": 0.62,
+    "elo": 1518,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Sao Paulo",
+    "clubelo_name": "Sao Paulo",
+    "confidence": 1.0,
+    "elo": 1715,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Sport Recife",
+    "clubelo_name": "Sport Recife PE",
+    "confidence": 0.89,
+    "elo": 1619,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Vasco DA Gama",
+    "clubelo_name": "Vasco",
+    "confidence": 0.56,
+    "elo": 1731,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Vila Nova",
+    "clubelo_name": "Vila Nova GO",
+    "confidence": 0.86,
+    "elo": 1629,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Vitoria",
+    "clubelo_name": "Vitoria BA",
+    "confidence": 0.82,
+    "elo": 1658,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Ypiranga-RS",
+    "clubelo_name": "Ypiranga RS",
+    "confidence": 0.91,
+    "elo": 1488,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "A. Italiano",
+    "clubelo_name": "Audax Italiano",
+    "confidence": 0.8,
+    "elo": 1575,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Alianza Atletico",
+    "clubelo_name": "Alianza Atletico",
+    "confidence": 1.0,
+    "elo": 1479,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "America de Cali",
+    "clubelo_name": "America de Cali",
+    "confidence": 1.0,
+    "elo": 1666,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Atletico Nacional",
+    "clubelo_name": "Atletico Nacional",
+    "confidence": 1.0,
+    "elo": 1721,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Atletico Torque",
+    "clubelo_name": "Montevideo City Torque",
+    "confidence": 0.54,
+    "elo": 1598,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Barcelona SC",
+    "clubelo_name": "Barcelona EC",
+    "confidence": 0.92,
+    "elo": 1648,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Carabobo FC",
+    "clubelo_name": "Carabobo",
+    "confidence": 0.84,
+    "elo": 1558,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Caracas FC",
+    "clubelo_name": "Caracas",
+    "confidence": 0.82,
+    "elo": 1430,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Cerro Porteno",
+    "clubelo_name": "Cerro Porteno",
+    "confidence": 1.0,
+    "elo": 1644,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Club Guarani",
+    "clubelo_name": "Guaraní",
+    "confidence": 0.63,
+    "elo": 1616,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Club Nacional",
+    "clubelo_name": "Nacional Montevideo",
+    "confidence": 0.5,
+    "elo": 1642,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Coquimbo Unido",
+    "clubelo_name": "Coquimbo Unido",
+    "confidence": 1.0,
+    "elo": 1643,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Cusco",
+    "clubelo_name": "Real Garcilaso",
+    "confidence": 0.32,
+    "elo": 1513,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Defensor Sporting",
+    "clubelo_name": "Defensor",
+    "confidence": 0.64,
+    "elo": 1531,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Deportes Tolima",
+    "clubelo_name": "Tolima",
+    "confidence": 0.57,
+    "elo": 1637,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Deportivo Cuenca",
+    "clubelo_name": "Deportivo Cuenca",
+    "confidence": 1.0,
+    "elo": 1564,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Deportivo Garcilaso",
+    "clubelo_name": "Deportivo Garcilaso",
+    "confidence": 1.0,
+    "elo": 1499,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Deportivo La Guaira",
+    "clubelo_name": "Deportivo La Guaira",
+    "confidence": 1.0,
+    "elo": 1484,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Deportivo Recoleta",
+    "clubelo_name": "Recoleta",
+    "confidence": 0.62,
+    "elo": 1540,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Deportivo Tachira FC",
+    "clubelo_name": "Tachira",
+    "confidence": 0.52,
+    "elo": 1571,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FBC Melgar",
+    "clubelo_name": "Melgar",
+    "confidence": 0.75,
+    "elo": 1558,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Independiente Medellin",
+    "clubelo_name": "Ind Medellin",
+    "confidence": 0.71,
+    "elo": 1671,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Independiente Petrolero",
+    "clubelo_name": "Independiente Petrolero",
+    "confidence": 1.0,
+    "elo": 1429,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Independiente del Valle",
+    "clubelo_name": "IDV",
+    "confidence": 0.23,
+    "elo": 1773,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Junior",
+    "clubelo_name": "Atletico Junior",
+    "confidence": 0.57,
+    "elo": 1623,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "LDU de Quito",
+    "clubelo_name": "LDU Quito",
+    "confidence": 0.86,
+    "elo": 1709,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Libertad",
+    "clubelo_name": "Libertad de Loja",
+    "confidence": 0.67,
+    "elo": 1610,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Libertad Asuncion",
+    "clubelo_name": "Libertad",
+    "confidence": 0.64,
+    "elo": 1607,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Liverpool Montevideo",
+    "clubelo_name": "Liverpool UY",
+    "confidence": 0.62,
+    "elo": 1592,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Macara",
+    "clubelo_name": "Macara",
+    "confidence": 1.0,
+    "elo": 1664,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Metropolitanos FC",
+    "clubelo_name": "Metropolitanos",
+    "confidence": 0.9,
+    "elo": 1488,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Monagas SC",
+    "clubelo_name": "Monagas",
+    "confidence": 0.82,
+    "elo": 1388,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Nacional Asuncion",
+    "clubelo_name": "Club Nacional",
+    "confidence": 0.53,
+    "elo": 1633,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Olimpia",
+    "clubelo_name": "Club Olimpia",
+    "confidence": 0.74,
+    "elo": 1692,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Orense SC",
+    "clubelo_name": "Orense SC",
+    "confidence": 1.0,
+    "elo": 1563,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Penarol",
+    "clubelo_name": "Penarol Montevideo",
+    "confidence": 0.56,
+    "elo": 1699,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Puerto Cabello",
+    "clubelo_name": "Academia Puerto Cabello",
+    "confidence": 0.76,
+    "elo": 1462,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Racing Montevideo",
+    "clubelo_name": "racing_2",
+    "confidence": 0.48,
+    "elo": 1580,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "San Antonio Bulo Bulo",
+    "clubelo_name": "San Antonio Bulo Bulo",
+    "confidence": 1.0,
+    "elo": 1415,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Sportivo Trinidense",
+    "clubelo_name": "Sportivo Trinidense",
+    "confidence": 1.0,
+    "elo": 1597,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "U. Catolica",
+    "clubelo_name": "Universidad Catolica",
+    "confidence": 0.65,
+    "elo": 1650,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "UCV",
+    "clubelo_name": "Universidad Central",
+    "confidence": 0.18,
+    "elo": 1465,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Universidad Catolica",
+    "clubelo_name": "Uni Catolica",
+    "confidence": 0.75,
+    "elo": 1672,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Universidad de Chile",
+    "clubelo_name": "Universidad de Chile",
+    "confidence": 1.0,
+    "elo": 1693,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Atlanta United FC",
+    "clubelo_name": "Atlanta United",
+    "confidence": 0.9,
+    "elo": 1506,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Austin",
+    "clubelo_name": "Austin FC",
+    "confidence": 0.8,
+    "elo": 1515,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "CF Montreal",
+    "clubelo_name": "CF Montréal",
+    "confidence": 0.91,
+    "elo": 1470,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Columbus Crew",
+    "clubelo_name": "Columbus Crew",
+    "confidence": 1.0,
+    "elo": 1639,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Cincinnati",
+    "clubelo_name": "Cincinnati",
+    "confidence": 0.87,
+    "elo": 1623,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Los Angeles FC",
+    "clubelo_name": "LAFC",
+    "confidence": 0.44,
+    "elo": 1639,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Los Angeles Galaxy",
+    "clubelo_name": "LA Galaxy",
+    "confidence": 0.67,
+    "elo": 1557,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Minnesota United FC",
+    "clubelo_name": "Minnesota Utd",
+    "confidence": 0.81,
+    "elo": 1587,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Nashville SC",
+    "clubelo_name": "Nashville",
+    "confidence": 0.86,
+    "elo": 1676,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "New England Revolution",
+    "clubelo_name": "NE Revolution",
+    "confidence": 0.74,
+    "elo": 1570,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "New York City FC",
+    "clubelo_name": "NYC FC",
+    "confidence": 0.55,
+    "elo": 1596,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "New York Red Bulls",
+    "clubelo_name": "NYRB",
+    "confidence": 0.36,
+    "elo": 1545,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Orlando City SC",
+    "clubelo_name": "Orlando City",
+    "confidence": 0.89,
+    "elo": 1589,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Philadelphia Union",
+    "clubelo_name": "Philadelphia Union",
+    "confidence": 1.0,
+    "elo": 1656,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "San Diego",
+    "clubelo_name": "San Diego FC",
+    "confidence": 0.86,
+    "elo": 1589,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "San Jose Earthquakes",
+    "clubelo_name": "San Jose Earthquakes",
+    "confidence": 1.0,
+    "elo": 1549,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Sporting Kansas City",
+    "clubelo_name": "Sporting KC",
+    "confidence": 0.71,
+    "elo": 1450,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Vancouver Whitecaps",
+    "clubelo_name": "Vancouver Whitecaps",
+    "confidence": 1.0,
+    "elo": 1690,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "1. FC Heidenheim",
+    "clubelo_name": "Heidenheim",
+    "confidence": 0.77,
+    "elo": 1612,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "1. FC Kaiserslautern",
+    "clubelo_name": "Lautern",
+    "confidence": 0.52,
+    "elo": 1613,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "1. FC Magdeburg",
+    "clubelo_name": "Magdeburg",
+    "confidence": 0.75,
+    "elo": 1629,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "1. FC Nürnberg",
+    "clubelo_name": "Nuernberg",
+    "confidence": 0.61,
+    "elo": 1600,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Arminia Bielefeld",
+    "clubelo_name": "Bielefeld",
+    "confidence": 0.69,
+    "elo": 1587,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Dynamo Dresden",
+    "clubelo_name": "Dresden",
+    "confidence": 0.67,
+    "elo": 1591,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Eintracht Braunschweig",
+    "clubelo_name": "Braunschweig",
+    "confidence": 0.71,
+    "elo": 1529,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Energie Cottbus",
+    "clubelo_name": "Cottbus",
+    "confidence": 0.64,
+    "elo": 1536,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Erzgebirge Aue",
+    "clubelo_name": "Aue",
+    "confidence": 0.35,
+    "elo": 1408,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Saarbrücken",
+    "clubelo_name": "Saarbruecken",
+    "confidence": 0.77,
+    "elo": 1495,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC St. Pauli",
+    "clubelo_name": "St Pauli",
+    "confidence": 0.8,
+    "elo": 1598,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Viktoria Köln",
+    "clubelo_name": "Viktoria Koeln",
+    "confidence": 0.8,
+    "elo": 1542,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Fortuna Düsseldorf",
+    "clubelo_name": "Duesseldorf",
+    "confidence": 0.62,
+    "elo": 1527,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Hannover 96",
+    "clubelo_name": "Hannover",
+    "confidence": 0.84,
+    "elo": 1613,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Hansa Rostock",
+    "clubelo_name": "Rostock",
+    "confidence": 0.7,
+    "elo": 1500,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Hertha BSC",
+    "clubelo_name": "Hertha",
+    "confidence": 0.75,
+    "elo": 1694,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Holstein Kiel",
+    "clubelo_name": "Holstein",
+    "confidence": 0.76,
+    "elo": 1605,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Karlsruher SC",
+    "clubelo_name": "Karlsruhe",
+    "confidence": 0.82,
+    "elo": 1536,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "MSV Duisburg",
+    "clubelo_name": "Duisburg",
+    "confidence": 0.8,
+    "elo": 1541,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Preußen Münster",
+    "clubelo_name": "Muenster",
+    "confidence": 0.52,
+    "elo": 1483,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Rot-Weiß Essen",
+    "clubelo_name": "Essen",
+    "confidence": 0.53,
+    "elo": 1552,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "SG Sonnenhof Grossaspach",
+    "clubelo_name": "SG Sonnenhof Grossaspach",
+    "confidence": 1.0,
+    "elo": 1430,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "SV Darmstadt 98",
+    "clubelo_name": "Darmstadt",
+    "confidence": 0.75,
+    "elo": 1604,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "SV Wehen",
+    "clubelo_name": "Wehen",
+    "confidence": 0.77,
+    "elo": 1478,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "SpVgg Greuther Fürth",
+    "clubelo_name": "Fuerth",
+    "confidence": 0.31,
+    "elo": 1508,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "TSV 1860 München",
+    "clubelo_name": "Muenchen 60",
+    "confidence": 0.44,
+    "elo": 1474,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "VfL Bochum",
+    "clubelo_name": "Bochum",
+    "confidence": 0.75,
+    "elo": 1614,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "VfL Osnabrück",
+    "clubelo_name": "Osnabrueck",
+    "confidence": 0.7,
+    "elo": 1544,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "VfL Wolfsburg",
+    "clubelo_name": "Wolfsburg",
+    "confidence": 0.82,
+    "elo": 1670,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Waldhof Mannheim",
+    "clubelo_name": "Waldhof",
+    "confidence": 0.61,
+    "elo": 1434,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Würzburger Kickers",
+    "clubelo_name": "Wuerzburg",
+    "confidence": 0.52,
+    "elo": 1181,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "ADO Den Haag",
+    "clubelo_name": "Den Haag",
+    "confidence": 0.8,
+    "elo": 1442,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "AZ Alkmaar",
+    "clubelo_name": "Alkmaar",
+    "confidence": 0.82,
+    "elo": 1686,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Fortuna Sittard",
+    "clubelo_name": "Sittard",
+    "confidence": 0.64,
+    "elo": 1508,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "GO Ahead Eagles",
+    "clubelo_name": "Go Ahead Eagles",
+    "confidence": 1.0,
+    "elo": 1529,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "PEC Zwolle",
+    "clubelo_name": "Zwolle",
+    "confidence": 0.75,
+    "elo": 1472,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "PSV Eindhoven",
+    "clubelo_name": "PSV",
+    "confidence": 0.38,
+    "elo": 1795,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Sparta Rotterdam",
+    "clubelo_name": "Sparta Rotterdam",
+    "confidence": 1.0,
+    "elo": 1494,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Almere City",
+    "clubelo_name": "Almere",
+    "confidence": 0.71,
+    "elo": 1382,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Volendam",
+    "clubelo_name": "Volendam",
+    "confidence": 0.84,
+    "elo": 1393,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "MVV Maastricht",
+    "clubelo_name": "Maastricht",
+    "confidence": 0.83,
+    "elo": 1230,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "NAC Breda",
+    "clubelo_name": "Breda",
+    "confidence": 0.71,
+    "elo": 1435,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "VVV Venlo",
+    "clubelo_name": "Venlo",
+    "confidence": 0.71,
+    "elo": 1299,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Club Brugge KV",
+    "clubelo_name": "Brugge",
+    "confidence": 0.6,
+    "elo": 1807,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "KV Mechelen",
+    "clubelo_name": "Mechelen",
+    "confidence": 0.84,
+    "elo": 1556,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "KVC Westerlo",
+    "clubelo_name": "Westerlo",
+    "confidence": 0.8,
+    "elo": 1565,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Lommel United",
+    "clubelo_name": "Lommel",
+    "confidence": 0.63,
+    "elo": 1529,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "OH Leuven",
+    "clubelo_name": "Leuven",
+    "confidence": 0.8,
+    "elo": 1549,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "RAAL La Louvière",
+    "clubelo_name": "Louviere",
+    "confidence": 0.58,
+    "elo": 1490,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "SK Beveren",
+    "clubelo_name": "SK Beveren",
+    "confidence": 1.0,
+    "elo": 1619,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "St. Truiden",
+    "clubelo_name": "St Truiden",
+    "confidence": 0.95,
+    "elo": 1636,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Standard Liege",
+    "clubelo_name": "Standard",
+    "confidence": 0.73,
+    "elo": 1592,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Academico Viseu",
+    "clubelo_name": "Ac Viseu",
+    "confidence": 0.7,
+    "elo": 1513,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Estrela",
+    "clubelo_name": "Estrela Amadora",
+    "confidence": 0.64,
+    "elo": 1475,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Porto",
+    "clubelo_name": "Porto",
+    "confidence": 0.77,
+    "elo": 1861,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "GIL Vicente",
+    "clubelo_name": "Gil Vicente",
+    "confidence": 1.0,
+    "elo": 1583,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "SC Braga",
+    "clubelo_name": "Braga",
+    "confidence": 0.77,
+    "elo": 1711,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Sporting CP",
+    "clubelo_name": "Sporting",
+    "confidence": 0.84,
+    "elo": 1854,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Felgueiras 1932",
+    "clubelo_name": "Felgueiras",
+    "confidence": 0.8,
+    "elo": 1410,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Marítimo",
+    "clubelo_name": "Maritimo",
+    "confidence": 0.88,
+    "elo": 1459,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "União de Leiria",
+    "clubelo_name": "Leiria",
+    "confidence": 0.57,
+    "elo": 1430,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Farense",
+    "clubelo_name": "SC Farense",
+    "confidence": 0.82,
+    "elo": 1418,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "AVS",
+    "clubelo_name": "AVS Futebol",
+    "confidence": 0.43,
+    "elo": 1436,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Amed",
+    "clubelo_name": "Amed SK",
+    "confidence": 0.73,
+    "elo": 1705,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Erzurumspor FK",
+    "clubelo_name": "Erzurum BB",
+    "confidence": 0.67,
+    "elo": 1549,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Eyüpspor",
+    "clubelo_name": "Eyupspor",
+    "confidence": 0.88,
+    "elo": 1477,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Gaziantep FK",
+    "clubelo_name": "Gaziantep FK",
+    "confidence": 1.0,
+    "elo": 1491,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Gençlerbirliği S.K.",
+    "clubelo_name": "Genclerbirligi",
+    "confidence": 0.73,
+    "elo": 1553,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Kasımpaşa",
+    "clubelo_name": "Kasimpasa",
+    "confidence": 0.78,
+    "elo": 1599,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Dundee Utd",
+    "clubelo_name": "Dundee United",
+    "confidence": 0.87,
+    "elo": 1430,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "ST Johnstone",
+    "clubelo_name": "St Johnstone",
+    "confidence": 1.0,
+    "elo": 1377,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "ST Mirren",
+    "clubelo_name": "St Mirren",
+    "confidence": 1.0,
+    "elo": 1367,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Hellas Verona",
+    "clubelo_name": "Verona",
+    "confidence": 0.63,
+    "elo": 1573,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Sudtirol",
+    "clubelo_name": "Suedtirol",
+    "confidence": 0.94,
+    "elo": 1530,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Vicenza Virtus",
+    "clubelo_name": "Vicenza",
+    "confidence": 0.67,
+    "elo": 1513,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Virtus Entella",
+    "clubelo_name": "Entella",
+    "confidence": 0.67,
+    "elo": 1482,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "RED Star FC 93",
+    "clubelo_name": "Red Star",
+    "confidence": 0.73,
+    "elo": 1548,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Saint Etienne",
+    "clubelo_name": "Saint Etienne",
+    "confidence": 1.0,
+    "elo": 1626,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Clermont Foot",
+    "clubelo_name": "Clermont",
+    "confidence": 0.76,
+    "elo": 1495,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Le Puy Foot",
+    "clubelo_name": "Le Puy Foot 43",
+    "confidence": 0.88,
+    "elo": 1479,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Fleury 91",
+    "clubelo_name": "FC Fleury 91",
+    "confidence": 0.86,
+    "elo": 1535,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Montpellier HSC",
+    "clubelo_name": "Montpellier",
+    "confidence": 0.85,
+    "elo": 1593,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Orléans",
+    "clubelo_name": "Orleans",
+    "confidence": 0.86,
+    "elo": 1486,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Pau FC",
+    "clubelo_name": "Pau",
+    "confidence": 0.67,
+    "elo": 1509,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Thionville Lusitanos",
+    "clubelo_name": "Thionville Lusit",
+    "confidence": 0.89,
+    "elo": 1415,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "AD Ceuta FC",
+    "clubelo_name": "AD Ceuta FC",
+    "confidence": 1.0,
+    "elo": 1513,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Almería",
+    "clubelo_name": "Almeria",
+    "confidence": 0.86,
+    "elo": 1685,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Atlético Madrid",
+    "clubelo_name": "Atletico",
+    "confidence": 0.61,
+    "elo": 1910,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Castellón",
+    "clubelo_name": "Castellon",
+    "confidence": 0.89,
+    "elo": 1736,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Cartagena",
+    "clubelo_name": "Cartagena",
+    "confidence": 0.86,
+    "elo": 1567,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Granada CF",
+    "clubelo_name": "Granada",
+    "confidence": 0.82,
+    "elo": 1634,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Rayo Majadahonda",
+    "clubelo_name": "Majadahonda",
+    "confidence": 0.81,
+    "elo": 1397,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Real Jaén",
+    "clubelo_name": "Jaen",
+    "confidence": 0.46,
+    "elo": 1492,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Real Unión",
+    "clubelo_name": "Real Union",
+    "confidence": 0.9,
+    "elo": 1488,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Sporting Gijón",
+    "clubelo_name": "Gijon",
+    "confidence": 0.42,
+    "elo": 1637,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "UD Logroñés",
+    "clubelo_name": "Logrones",
+    "confidence": 0.63,
+    "elo": 1579,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Unionistas de Salamanca",
+    "clubelo_name": "Unionistas CF",
+    "confidence": 0.67,
+    "elo": 1494,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Zamora",
+    "clubelo_name": "Zamora CF",
+    "confidence": 0.8,
+    "elo": 1518,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Águilas",
+    "clubelo_name": "Aguilas FC",
+    "confidence": 0.71,
+    "elo": 1387,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Accrington ST",
+    "clubelo_name": "Accrington Stanley",
+    "confidence": 0.84,
+    "elo": 1364,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Barnet",
+    "clubelo_name": "Barnet FC",
+    "confidence": 0.8,
+    "elo": 1489,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Burton Albion",
+    "clubelo_name": "Burton",
+    "confidence": 0.63,
+    "elo": 1416,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Cambridge United",
+    "clubelo_name": "Cambridge",
+    "confidence": 0.72,
+    "elo": 1472,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Crawley Town",
+    "clubelo_name": "Crawley Town",
+    "confidence": 1.0,
+    "elo": 1332,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Harrogate Town",
+    "clubelo_name": "Harrogate Town",
+    "confidence": 1.0,
+    "elo": 1304,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Mansfield Town FC",
+    "clubelo_name": "Mansfield",
+    "confidence": 0.69,
+    "elo": 1473,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Milton Keynes Dons",
+    "clubelo_name": "MK Dons",
+    "confidence": 0.56,
+    "elo": 1504,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Newport County AFC",
+    "clubelo_name": "Newport County",
+    "confidence": 0.88,
+    "elo": 1366,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Northampton Town FC",
+    "clubelo_name": "Northampton",
+    "confidence": 0.73,
+    "elo": 1339,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Oxford United",
+    "clubelo_name": "Oxford",
+    "confidence": 0.63,
+    "elo": 1538,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Peterborough",
+    "clubelo_name": "Peterboro",
+    "confidence": 0.86,
+    "elo": 1437,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Reading FC",
+    "clubelo_name": "Reading",
+    "confidence": 0.82,
+    "elo": 1540,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Rotherham United",
+    "clubelo_name": "Rotherham",
+    "confidence": 0.72,
+    "elo": 1369,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Salford City",
+    "clubelo_name": "Salford City",
+    "confidence": 1.0,
+    "elo": 1440,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Sheffield Wednesday FC",
+    "clubelo_name": "Sheffield Weds",
+    "confidence": 0.78,
+    "elo": 1480,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Stevenage",
+    "clubelo_name": "Stevenage FC",
+    "confidence": 0.86,
+    "elo": 1461,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Stockport County",
+    "clubelo_name": "Stockport",
+    "confidence": 0.72,
+    "elo": 1578,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Swindon Town",
+    "clubelo_name": "Swindon",
+    "confidence": 0.74,
+    "elo": 1376,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Tranmere Rovers",
+    "clubelo_name": "Tranmere",
+    "confidence": 0.7,
+    "elo": 1362,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "York",
+    "clubelo_name": "York City",
+    "confidence": 0.62,
+    "elo": 1443,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "AEK Larnaca",
+    "clubelo_name": "Larnaca",
+    "confidence": 0.78,
+    "elo": 1595,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "PAE AEK",
+    "clubelo_name": "AEK",
+    "confidence": 0.6,
+    "elo": 1701,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Apollon Limassol",
+    "clubelo_name": "Apollon Lemesos",
+    "confidence": 0.77,
+    "elo": 1513,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Atlètic Club d'Escaldes",
+    "clubelo_name": "Atletic Escaldes",
+    "confidence": 0.77,
+    "elo": 1208,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Auda",
+    "clubelo_name": "Auda",
+    "confidence": 1.0,
+    "elo": 1311,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Ballkani",
+    "clubelo_name": "KF Ballkani",
+    "confidence": 0.84,
+    "elo": 1376,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Bate Borisov",
+    "clubelo_name": "BATE",
+    "confidence": 0.5,
+    "elo": 1281,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Beitar Jerusalem",
+    "clubelo_name": "Beitar",
+    "confidence": 0.55,
+    "elo": 1530,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Bohemians",
+    "clubelo_name": "Bohemians Dublin",
+    "confidence": 0.72,
+    "elo": 1376,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Buducnost Podgorica",
+    "clubelo_name": "Podgorica",
+    "confidence": 0.64,
+    "elo": 1324,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "CFR 1907 Cluj",
+    "clubelo_name": "CFR Cluj",
+    "confidence": 0.76,
+    "elo": 1514,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "CSKA 1948",
+    "clubelo_name": "CSKA 1948 Sofia",
+    "confidence": 0.75,
+    "elo": 1446,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Coleraine FC",
+    "clubelo_name": "Coleraine",
+    "confidence": 0.86,
+    "elo": 1317,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Debreceni VSC",
+    "clubelo_name": "Debrecen",
+    "confidence": 0.76,
+    "elo": 1495,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Dila",
+    "clubelo_name": "Dila Gori",
+    "confidence": 0.62,
+    "elo": 1307,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Dinamo Tirana",
+    "clubelo_name": "FC Dinamo City",
+    "confidence": 0.59,
+    "elo": 1402,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Dukagjini",
+    "clubelo_name": "KF Dukagjini",
+    "confidence": 0.86,
+    "elo": 1244,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Dunajska Streda",
+    "clubelo_name": "FC DAC 1904",
+    "confidence": 0.23,
+    "elo": 1533,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Basel 1893",
+    "clubelo_name": "FC Basel 1893",
+    "confidence": 1.0,
+    "elo": 1520,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Copenhagen",
+    "clubelo_name": "FC Kobenhavn",
+    "confidence": 0.72,
+    "elo": 1680,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Differdange 03",
+    "clubelo_name": "Differdang",
+    "confidence": 0.74,
+    "elo": 1330,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Levadia Tallinn",
+    "clubelo_name": "Levadia Tallinn",
+    "confidence": 0.91,
+    "elo": 1374,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Lugano",
+    "clubelo_name": "Lugano",
+    "confidence": 0.8,
+    "elo": 1664,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Noah",
+    "clubelo_name": "Noah",
+    "confidence": 0.73,
+    "elo": 1470,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Nordsjaelland",
+    "clubelo_name": "Nordsjaelland",
+    "confidence": 0.9,
+    "elo": 1651,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Santa Coloma",
+    "clubelo_name": "Santa Coloma",
+    "confidence": 0.89,
+    "elo": 1310,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Sion",
+    "clubelo_name": "Sion",
+    "confidence": 0.73,
+    "elo": 1593,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Vaduz",
+    "clubelo_name": "Vaduz",
+    "confidence": 0.77,
+    "elo": 1428,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FCSB",
+    "clubelo_name": "Steaua",
+    "confidence": 0.2,
+    "elo": 1502,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FK Jablonec",
+    "clubelo_name": "Jablonec",
+    "confidence": 0.84,
+    "elo": 1554,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FK Liepaja",
+    "clubelo_name": "Liepajas",
+    "confidence": 0.78,
+    "elo": 1269,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FK Partizan",
+    "clubelo_name": "Partizan",
+    "confidence": 0.84,
+    "elo": 1450,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FK Tobol Kostanay",
+    "clubelo_name": "Tobol",
+    "confidence": 0.45,
+    "elo": 1363,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FK Zalgiris Vilnius",
+    "clubelo_name": "Zalgiris Vilnius",
+    "confidence": 0.91,
+    "elo": 1351,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "GKS Katowice",
+    "clubelo_name": "Katowice",
+    "confidence": 0.8,
+    "elo": 1565,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Gais",
+    "clubelo_name": "GAIS",
+    "confidence": 1.0,
+    "elo": 1548,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "HNK Rijeka",
+    "clubelo_name": "Rijeka",
+    "confidence": 0.75,
+    "elo": 1527,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Hamrun Spartans",
+    "clubelo_name": "Hamrun",
+    "confidence": 0.57,
+    "elo": 1363,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "IFK Göteborg",
+    "clubelo_name": "Goeteborg",
+    "confidence": 0.67,
+    "elo": 1493,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Ilves",
+    "clubelo_name": "Ilves Tampere",
+    "confidence": 0.56,
+    "elo": 1400,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Kalju Nõmme",
+    "clubelo_name": "Nomme Kalju",
+    "confidence": 0.45,
+    "elo": 1284,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "LNZ Cherkasy",
+    "clubelo_name": "Cherkasy",
+    "confidence": 0.8,
+    "elo": 1526,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Ludogorets Razgrad",
+    "clubelo_name": "Razgrad",
+    "confidence": 0.56,
+    "elo": 1568,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Malisheva",
+    "clubelo_name": "KF Malisheva",
+    "confidence": 0.86,
+    "elo": 1324,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Malmo FF",
+    "clubelo_name": "Malmoe",
+    "confidence": 0.71,
+    "elo": 1550,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "NK Varazdin",
+    "clubelo_name": "NK Varazdin",
+    "confidence": 1.0,
+    "elo": 1477,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "NSI Runavik",
+    "clubelo_name": "Runavik",
+    "confidence": 0.78,
+    "elo": 1338,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Neftchi Baku",
+    "clubelo_name": "Neftci",
+    "confidence": 0.67,
+    "elo": 1480,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Olimpija Ljubljana",
+    "clubelo_name": "Olimpija Ljubljana",
+    "confidence": 1.0,
+    "elo": 1473,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Paide",
+    "clubelo_name": "Paide Linnameeskond",
+    "confidence": 0.42,
+    "elo": 1261,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Paks",
+    "clubelo_name": "Paksi",
+    "confidence": 0.89,
+    "elo": 1498,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Panevėžys",
+    "clubelo_name": "Panevezys",
+    "confidence": 0.78,
+    "elo": 1294,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Plzen",
+    "clubelo_name": "Viktoria Plzen",
+    "confidence": 0.53,
+    "elo": 1669,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Polessya",
+    "clubelo_name": "Polissya Zhytomyr",
+    "confidence": 0.56,
+    "elo": 1573,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Pyunik Yerevan",
+    "clubelo_name": "Pyunik",
+    "confidence": 0.6,
+    "elo": 1419,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Raków Częstochowa",
+    "clubelo_name": "Rakow",
+    "confidence": 0.45,
+    "elo": 1593,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Red Bull Salzburg",
+    "clubelo_name": "RB Salzburg",
+    "confidence": 0.79,
+    "elo": 1658,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Rīgas FS",
+    "clubelo_name": "FK RFS",
+    "confidence": 0.43,
+    "elo": 1462,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Shkëndija Tetovo",
+    "clubelo_name": "Shkendija",
+    "confidence": 0.64,
+    "elo": 1427,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Spartak Trnava",
+    "clubelo_name": "Trnava",
+    "confidence": 0.6,
+    "elo": 1465,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Valletta FC",
+    "clubelo_name": "Valletta",
+    "confidence": 0.84,
+    "elo": 1197,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Valur Reykjavík",
+    "clubelo_name": "Valur",
+    "confidence": 0.5,
+    "elo": 1398,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Velež",
+    "clubelo_name": "Velez Mostar",
+    "confidence": 0.47,
+    "elo": 1267,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Vikingur Gota",
+    "clubelo_name": "Víkingur",
+    "confidence": 0.67,
+    "elo": 1269,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Virtus",
+    "clubelo_name": "Virtus",
+    "confidence": 1.0,
+    "elo": 1129,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Zrinjski",
+    "clubelo_name": "Zrinjski Mostar",
+    "confidence": 0.7,
+    "elo": 1478,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Železničar Pančevo",
+    "clubelo_name": "Zeleznicar Pancevo",
+    "confidence": 0.83,
+    "elo": 1418,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "BK Hacken",
+    "clubelo_name": "Haecken",
+    "confidence": 0.75,
+    "elo": 1546,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "BSC Young Boys",
+    "clubelo_name": "Young Boys",
+    "confidence": 0.83,
+    "elo": 1641,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Baník Ostrava",
+    "clubelo_name": "Banik Ostrava",
+    "confidence": 0.92,
+    "elo": 1468,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Dečić",
+    "clubelo_name": "Decic",
+    "confidence": 0.6,
+    "elo": 1209,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "FC Astana",
+    "clubelo_name": "FK Astana",
+    "confidence": 0.89,
+    "elo": 1433,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "GAP Connah S Quay FC",
+    "clubelo_name": "Connahs Quay",
+    "confidence": 0.75,
+    "elo": 1144,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Hegelmann Litauen",
+    "clubelo_name": "Hegelmann Litauen",
+    "confidence": 1.0,
+    "elo": 1248,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Legia Warszawa",
+    "clubelo_name": "Legia",
+    "confidence": 0.53,
+    "elo": 1611,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Mornar",
+    "clubelo_name": "FK Mornar",
+    "confidence": 0.8,
+    "elo": 1229,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Penybont",
+    "clubelo_name": "Penybont",
+    "confidence": 1.0,
+    "elo": 1140,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Prishtina",
+    "clubelo_name": "KF Prishtina",
+    "confidence": 0.86,
+    "elo": 1367,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Shakhtar Donetsk",
+    "clubelo_name": "Shakhtar",
+    "confidence": 0.67,
+    "elo": 1675,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "St Joseph S Fc",
+    "clubelo_name": "St Josephs",
+    "confidence": 0.83,
+    "elo": 1203,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "US Mondorf-les-bains",
+    "clubelo_name": "US Mondorf",
+    "confidence": 0.67,
+    "elo": 1254,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Vllaznia Shkodër",
+    "clubelo_name": "Vllaznia",
+    "confidence": 0.67,
+    "elo": 1375,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Wolfsberger AC",
+    "clubelo_name": "Wolfsberg",
+    "confidence": 0.78,
+    "elo": 1463,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Yelimay Semey",
+    "clubelo_name": "FK Yelimay",
+    "confidence": 0.61,
+    "elo": 1353,
+    "status": "approved",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30"
+  },
+  {
+    "api_football_name": "Portuguesa",
+    "clubelo_name": "Portuguesa",
+    "confidence": 1.0,
+    "elo": null,
+    "status": "needs_review",
+    "reviewed_by": "agent review against the live ClubElo Ranking page, 2026-12-30",
+    "note": "Wrong club: ClubElo's 'Portuguesa' is Venezuelan, ours is Brazilian."
   }
 ]

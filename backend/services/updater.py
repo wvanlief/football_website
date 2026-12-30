@@ -7,7 +7,7 @@ load_dotenv()
 
 from backend.database import Team, Fixture, Tournament, Competition, SessionLocal
 from backend.services.ingestion import NameNormalizer
-from backend.services.elo import refresh_baselines
+from backend.services.elo import refresh_baselines, sync_club_ratings
 from backend.services.odds import update_odds_from_api, calculate_default_odds
 from backend.services.knockout import propagate_knockout_fixtures
 from backend.services.queries import (
@@ -746,6 +746,7 @@ def update_results_and_odds(db: Session) -> dict:
     Football-API response and handles failed or empty responses.
     The live score poll is separate and does not rebuild this feed.
     Matches that are still unfinished after their date are then requested again.
+    Then the clubs take their ClubElo ratings, at most once per UTC day.
     Rebuilds the fixtures feed cache after the overlay.
     """
     yesterday_str, today_str = _yesterday_and_today()
@@ -778,6 +779,15 @@ def update_results_and_odds(db: Session) -> dict:
         db.rollback()
         print(f"Warning: overdue results retry failed: {exc}")
         overdue = None
+
+    # Every day, also when results came in. The results above are kept if this fails.
+    db.commit()
+    try:
+        sync_club_ratings(db)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"Warning: ClubElo rating sync failed: {exc}")
 
     # New results can bring clubs that no provider rates, or show which region one plays in.
     try:

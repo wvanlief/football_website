@@ -231,6 +231,7 @@ def test_the_daily_update_gives_new_clubs_their_baseline(db_session, monkeypatch
         return {}
 
     monkeypatch.setattr(updater, "retry_overdue_results", recover)
+    monkeypatch.setattr(elo_service, "fetch_clubelo_ratings", dict)
     updater.update_results_and_odds(db)
 
     assert [(row.home_team.elo, row.away_team.elo) for row in season.fixtures] == [(1620, 1620)]
